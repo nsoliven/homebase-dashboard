@@ -6,6 +6,7 @@ import { resolve, extname, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { timingSafeEqual } from 'node:crypto';
 import { Store, hash, SESSION_IDLE_MS } from './store.mjs';
+import { nasLink } from './nas-links.mjs';
 import { Monitor } from './monitor.mjs';
 import { Auth, cookie, setCookie, sessionCookie, loginCookie } from './auth.mjs';
 const sessionSeconds = SESSION_IDLE_MS / 1000;
@@ -107,7 +108,11 @@ export function createApp(config, store, monitor, auth = new Auth(config.oidc, s
       }
       const launch = url.pathname.match(/^\/api\/apps\/([a-z0-9-]{1,80})\/open$/);
       if (launch && req.method === 'GET') { const app = integrations.applications().find(a=>a.id===launch[1]); return app ? redirect(res,app.url) : json(res,404,{error:'Application unavailable.'}); }
-      if (url.pathname === '/api/snapshot' && req.method === 'GET') return json(res, 200, { ...monitor.snapshot(), refresh: refresh.capabilities() });
+      if (url.pathname === '/api/nas/open' && req.method === 'GET') {
+        const target = nasLink(config.nasUrl, monitor.snapshot().nas, url.searchParams.get('page'), url.searchParams.get('name'));
+        return target ? redirect(res, target) : json(res, 404, { error: 'That NAS page is unavailable.' });
+      }
+      if (url.pathname === '/api/snapshot' && req.method === 'GET') return json(res, 200, { ...monitor.snapshot(), refresh: refresh.capabilities(), nasLinks: Boolean(config.nasUrl) });
       if (url.pathname === '/api/compute' && req.method === 'GET') {
         if (url.searchParams.get('live') === '1') refresh.markLive('compute');
         return json(res, 200, monitor.live ? monitor.live() : { compute: null, series: [] });
