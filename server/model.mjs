@@ -32,7 +32,7 @@ export function sanitizeFeed(scope, payload) {
   if (scope === 'nas') {
     const scan = s => s && typeof s === 'object' ? { function: text(s.function, 20), state: text(s.state, 20), percentage: number(s.percentage, 101), startedAt: number(s.startedAt), endedAt: number(s.endedAt), paused: s.paused === true, errors: number(s.errors), secondsLeft: number(s.secondsLeft) } : null;
     const pool = p => ({
-      name: text(p.name, 100), status: text(p.status, 40), statusCode: text(p.statusCode, 40), statusDetail: text(p.statusDetail, 300), healthy: typeof p.healthy === 'boolean' ? p.healthy : null,
+      id: Number.isInteger(p.id) && p.id >= 0 && p.id < 1e6 ? p.id : null, name: text(p.name, 100), status: text(p.status, 40), statusCode: text(p.statusCode, 40), statusDetail: text(p.statusDetail, 300), healthy: typeof p.healthy === 'boolean' ? p.healthy : null,
       used: number(p.used), total: number(p.total), free: number(p.free), fragmentation: number(p.fragmentation, 100),
       layout: p.layout && typeof p.layout === 'object' ? { kind: text(p.layout.kind, 20), disks: number(p.layout.disks, 1000), vdevs: number(p.layout.vdevs, 1000) } : null,
       disks: Array.isArray(p.disks) ? p.disks.slice(0, 60).map(d => ({ name: text(d.name, 60), group: text(d.group, 20), layout: text(d.layout, 20), status: text(d.status, 30), readErrors: number(d.readErrors), writeErrors: number(d.writeErrors), checksumErrors: number(d.checksumErrors) })) : [],

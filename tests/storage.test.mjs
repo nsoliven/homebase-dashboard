@@ -34,3 +34,18 @@ test('an acknowledged capacity alert stays hidden while free space drifts, and r
   assert.notEqual(sig(8.6), sig(9.1));
   assert.equal(sig(8.0), undefined);
 });
+
+test('NAS deep links only reach fixed pages and names from the current reading', async () => {
+  const { nasLink } = await import('../server/nas-links.mjs');
+  const nas = { pools: [{ id: 2, name: 'Tank', datasets: [{ name: 'media' }] }] };
+  const base = 'https://nas.example/anything?x=1';
+  assert.equal(nasLink(base, nas, 'pool', 'Tank'), 'https://nas.example/ui/storage/2/devices');
+  assert.equal(nasLink(base, nas, 'dataset', 'Tank/media'), 'https://nas.example/ui/datasets/Tank%2Fmedia');
+  assert.equal(nasLink(base, nas, 'boot'), 'https://nas.example/ui/system/boot/status');
+  assert.equal(nasLink(base, nas, 'pool', 'Other'), null);
+  assert.equal(nasLink(base, nas, 'dataset', 'Tank/../../evil'), null);
+  assert.equal(nasLink(base, nas, 'constructor'), null);
+  assert.equal(nasLink(base, nas, '../ui'), null);
+  assert.equal(nasLink('http://nas.example', nas, 'storage'), null);
+  assert.equal(nasLink(undefined, nas, 'storage'), null);
+});

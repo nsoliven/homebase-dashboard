@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, Check, CircleCheck, Database, HardDrive, OctagonAlert, ShieldCheck, TriangleAlert } from 'lucide-react';
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, Check, ExternalLink, CircleCheck, Database, HardDrive, OctagonAlert, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { age, bytes, duration, fmt, isNumber, percentage } from './api.js';
 import { Chart, Empty, Panel } from './components.jsx';
 import { RefreshButton } from './refresh.jsx';
@@ -8,6 +8,11 @@ const LAYOUT = { mirror: 'Mirror', raidz1: 'RAIDZ1', raidz2: 'RAIDZ2', raidz3: '
 const PVE_TYPE = { zfspool: 'ZFS pool', dir: 'Directory', nfs: 'NFS share', cifs: 'SMB share', lvmthin: 'LVM-thin', lvm: 'LVM', pbs: 'Backup server', rbd: 'Ceph', cephfs: 'CephFS' };
 const day = ms => isNumber(ms) ? new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—';
 
+const nasHref = (page, name) => `/api/nas/open?page=${page}${name ? `&name=${encodeURIComponent(name)}` : ''}`;
+/** Opens a fixed TrueNAS page in a new tab; plain text when no NAS address is configured. */
+function NasLink({ links, page, name, className = '', children, title }) {
+  return links ? <a className={`nas-link ${className}`} href={nasHref(page, name)} target="_blank" rel="noopener noreferrer" title={title || 'Open in TrueNAS'}>{children}</a> : <span className={className}>{children}</span>;
+}
 const errors = p => (p.readErrors || 0) + (p.writeErrors || 0) + (p.checksumErrors || 0);
 const fill = p => percentage(p.used, p.total);
 const free = p => isNumber(p.free) ? p.free : isNumber(p.total) && isNumber(p.used) ? p.total - p.used : null;
@@ -37,13 +42,14 @@ export function storageProblems(nas, host) {
     const sameOnAll = p.disks?.length > 1 && p.disks.every(d => d.checksumErrors === p.disks[0].checksumErrors && d.checksumErrors > 0);
     if (damaged(p)) out.push({ id: `${p.name}:damaged`, tone: 'red', title: `${p.name} has damaged data`,
       text: `ZFS read blocks that failed their checksum${sameOnAll ? ' on every disk of the mirror, so it had no good copy to repair from' : ''}. Some files on this pool may be damaged.${counts ? ` Recorded: ${counts} errors.` : ''}`,
+      actions: [{ label: 'Pool devices', page: 'pool', name: p.name }, { label: 'Scrub tasks', page: 'scrubs' }],
       steps: [p.scan?.paused ? 'Resume the paused scrub in TrueNAS → Storage so ZFS checks every block.' : 'Run a scrub in TrueNAS → Storage so ZFS checks every block.', `Then run zpool status -v ${p.name} on the NAS to list the affected files, and restore those from a backup.`, sameOnAll ? 'Errors equal on both disks usually point to memory, a controller or cabling rather than one failing disk.' : 'Check SMART results for the disks with errors.'] });
-    else if (unhealthy(p)) out.push({ id: `${p.name}:health`, tone: 'red', title: `${p.name}: ${poolStatus(p)}`, text: p.statusDetail || `Recorded: ${counts} errors.`, steps: ['Open the pool in TrueNAS → Storage and check each disk.'] });
-    if (p.scan?.paused && !damaged(p)) out.push({ id: `${p.name}:scrub`, tone: 'amber', title: `${p.name} scrub is paused`, text: `Stopped at ${Math.floor(p.scan.percentage ?? 0)}%. Until it finishes, ZFS hasn't verified the rest of the pool.`, steps: ['Resume it in TrueNAS → Storage.'] });
-    if (fill(p) >= 85) out.push({ id: `${p.name}:space`, tone: fill(p) >= 95 ? 'red' : 'amber', title: `${p.name} is ${fmt(fill(p), 0)}% full`, text: `${bytes(free(p))} left of ${bytes(p.total)}. ZFS gets slower and fragments more above about 80–90% full.`, steps: [p.datasets?.[0] ? `The largest dataset is ${p.datasets[0].name} at ${bytes(p.datasets[0].used)}.` : 'Free up space or add disks to the pool.'] });
+    else if (unhealthy(p)) out.push({ id: `${p.name}:health`, tone: 'red', title: `${p.name}: ${poolStatus(p)}`, text: p.statusDetail || `Recorded: ${counts} errors.`, actions: [{ label: 'Pool devices', page: 'pool', name: p.name }, { label: 'Disks', page: 'disks' }], steps: ['Open the pool in TrueNAS → Storage and check each disk.'] });
+    if (p.scan?.paused && !damaged(p)) out.push({ id: `${p.name}:scrub`, tone: 'amber', title: `${p.name} scrub is paused`, text: `Stopped at ${Math.floor(p.scan.percentage ?? 0)}%. Until it finishes, ZFS hasn't verified the rest of the pool.`, actions: [{ label: 'Pool', page: 'pool', name: p.name }, { label: 'Scrub tasks', page: 'scrubs' }], steps: ['Resume it in TrueNAS → Storage.'] });
+    if (fill(p) >= 85) out.push({ id: `${p.name}:space`, tone: fill(p) >= 95 ? 'red' : 'amber', title: `${p.name} is ${fmt(fill(p), 0)}% full`, text: `${bytes(free(p))} left of ${bytes(p.total)}. ZFS gets slower and fragments more above about 80–90% full.`, actions: p.datasets?.[0] ? [{ label: p.datasets[0].name, page: 'dataset', name: `${p.name}/${p.datasets[0].name}` }] : [], steps: [p.datasets?.[0] ? `The largest dataset is ${p.datasets[0].name} at ${bytes(p.datasets[0].used)}.` : 'Free up space or add disks to the pool.'] });
   }
   const b = nas?.boot;
-  if (b && unhealthy(b)) out.push({ id: 'boot', tone: 'red', title: 'The NAS boot drive has errors', text: `It holds the TrueNAS system, not your files.${b.checksumErrors ? ` ${b.checksumErrors.toLocaleString()} checksum errors recorded.` : ''}`, steps: ['Download a configuration backup in TrueNAS → System → General.', 'Plan to replace the boot drive and restore that backup.'] });
+  if (b && unhealthy(b)) out.push({ id: 'boot', tone: 'red', title: 'The NAS boot drive has errors', text: `It holds the TrueNAS system, not your files.${b.checksumErrors ? ` ${b.checksumErrors.toLocaleString()} checksum errors recorded.` : ''}`, actions: [{ label: 'Boot pool status', page: 'boot' }, { label: 'Download config backup', page: 'config' }], steps: ['Download a configuration backup in TrueNAS → System → General.', 'Plan to replace the boot drive and restore that backup.'] });
   for (const s of host?.storage || []) if (percentage(s.used, s.total) >= 85) out.push({ id: `pve:${s.name}`, tone: percentage(s.used, s.total) >= 95 ? 'red' : 'amber', title: `${s.name} is ${fmt(percentage(s.used, s.total), 0)}% full`, text: `${bytes(s.total - s.used)} left of ${bytes(s.total)} on the Proxmox host (${PVE_TYPE[s.type] || s.type}).`, steps: ['Move or delete old VM disks, snapshots or backups on this storage.'] });
   return out;
 }
@@ -81,28 +87,28 @@ function Summary({ nas, problems }) {
   </div>;
 }
 
-function PoolCard({ p }) {
+function PoolCard({ p, links }) {
   const tone = poolTone(p), largest = p.datasets?.[0]?.used || 1;
   return <article className={`pool-card ${tone}`}>
-    <header><div><HardDrive size={16} /><h3>{p.name}</h3></div><Chip tone={tone === 'accent' ? 'green' : tone}>{poolStatus(p)}</Chip></header>
+    <header><NasLink links={links} page="pool" name={p.name} className="pool-card-title" title={`Open ${p.name} in TrueNAS`}><HardDrive size={16} /><h3>{p.name}</h3>{links && <ExternalLink size={13} />}</NasLink><Chip tone={tone === 'accent' ? 'green' : tone}>{poolStatus(p)}</Chip></header>
     <div className="pool-card-capacity"><strong>{bytes(free(p))}</strong><span>free of {bytes(p.total)}</span></div>
     <Bar value={fill(p)} tone={tone} label={`${p.name} capacity used`} size="lg" />
     <dl className="pool-facts">
       <div><dt>Used</dt><dd>{fmt(fill(p), 0)}%</dd></div>
       <div><dt>Layout</dt><dd>{layout(p)}</dd></div>
-      <div><dt>Last scrub</dt><dd className={p.scan?.paused ? 'amber' : ''}>{scrubText(p.scan)}</dd></div>
+      <div><dt>Last scrub</dt><dd className={p.scan?.paused ? 'amber' : ''}><NasLink links={links} page="scrubs" title="Open scrub tasks in TrueNAS">{scrubText(p.scan)}</NasLink></dd></div>
       <div><dt>Errors</dt><dd className={errors(p) ? 'red' : ''}>{errors(p) ? errors(p).toLocaleString() : 'None'}</dd></div>
     </dl>
-    {p.disks?.length > 0 && <div className="pool-section"><span className="eyebrow">Disks</span>{p.disks.map(d => <div className="disk-row" key={d.name}><span><i className={`dot ${d.status === 'ONLINE' ? (d.checksumErrors || d.readErrors || d.writeErrors ? 'red' : 'green') : 'red'}`} />{d.name}</span><span className={d.checksumErrors || d.readErrors || d.writeErrors ? 'red' : ''}>{d.checksumErrors || d.readErrors || d.writeErrors ? `${(d.checksumErrors || 0).toLocaleString()} checksum · ${d.readErrors || 0} read · ${d.writeErrors || 0} write` : d.status.toLowerCase()}</span></div>)}</div>}
-    {p.datasets?.length > 0 && <div className="pool-section"><span className="eyebrow">Largest datasets</span>{p.datasets.slice(0, 5).map(d => <div className="dataset-row" key={d.name}><span title={d.name}>{d.name}</span><div className="dataset-bar"><span style={{ width: `${Math.max(2, d.used / largest * 100)}%` }} /></div><b>{bytes(d.used)}</b></div>)}</div>}
+    {p.disks?.length > 0 && <div className="pool-section"><NasLink links={links} page="disks" className="eyebrow" title="Open disks in TrueNAS">Disks</NasLink>{p.disks.map(d => <div className="disk-row" key={d.name}><span><i className={`dot ${d.status === 'ONLINE' ? (d.checksumErrors || d.readErrors || d.writeErrors ? 'red' : 'green') : 'red'}`} />{d.name}</span><span className={d.checksumErrors || d.readErrors || d.writeErrors ? 'red' : ''}>{d.checksumErrors || d.readErrors || d.writeErrors ? `${(d.checksumErrors || 0).toLocaleString()} checksum · ${d.readErrors || 0} read · ${d.writeErrors || 0} write` : d.status.toLowerCase()}</span></div>)}</div>}
+    {p.datasets?.length > 0 && <div className="pool-section"><span className="eyebrow">Largest datasets</span>{p.datasets.slice(0, 5).map(d => <div className="dataset-row" key={d.name}><NasLink links={links} page="dataset" name={`${p.name}/${d.name}`} title={`Open ${d.name} in TrueNAS`}>{d.name}</NasLink><div className="dataset-bar"><span style={{ width: `${Math.max(2, d.used / largest * 100)}%` }} /></div><b>{bytes(d.used)}</b></div>)}</div>}
   </article>;
 }
 
-function Problems({ problems }) {
+function Problems({ problems, links }) {
   if (!problems.length) return null;
   return <section className="storage-section"><h3>Needs attention</h3><div className="problem-list">{problems.map(p => <article className={`problem-card ${p.tone}`} key={p.id}>
     <span className="alert-glyph">{p.tone === 'red' ? <OctagonAlert size={17} /> : <TriangleAlert size={17} />}</span>
-    <div><h4>{p.title}</h4><p>{p.text}</p>{p.steps?.length > 0 && <ol>{p.steps.map(s => <li key={s}>{s}</li>)}</ol>}</div>
+    <div><h4>{p.title}</h4><p>{p.text}</p>{p.steps?.length > 0 && <ol>{p.steps.map(s => <li key={s}>{s}</li>)}</ol>}{links && p.actions?.length > 0 && <div className="problem-actions">{p.actions.map(a => <NasLink key={a.label} links page={a.page} name={a.name} className="problem-action">{a.label}<ExternalLink size={12} /></NasLink>)}</div>}</div>
   </article>)}</div></section>;
 }
 
@@ -117,15 +123,16 @@ function ProxmoxStorage({ storage, open }) {
   </div></section>;
 }
 
-function NasAlerts({ nas }) {
+function NasAlerts({ nas, links }) {
   if (!nas.alerts?.length) return null;
-  return <section className="storage-section"><h3>From TrueNAS <small>{nas.hostname} · TrueNAS {nas.version} · up {duration(nas.uptime)}</small></h3><ul className="nas-alerts">{nas.alerts.map((a, i) => <li key={i}><Chip tone={['CRITICAL', 'ALERT', 'EMERGENCY', 'ERROR'].includes(a.level) ? 'red' : 'amber'}>{a.level.toLowerCase()}</Chip><span>{a.text}</span></li>)}</ul></section>;
+  return <section className="storage-section"><h3>From TrueNAS <small>{nas.hostname} · TrueNAS {nas.version} · up {duration(nas.uptime)}</small>{links && <NasLink links page="dashboard" className="section-link">Open TrueNAS<ExternalLink size={12} /></NasLink>}</h3><ul className="nas-alerts">{nas.alerts.map((a, i) => <li key={i}><Chip tone={['CRITICAL', 'ALERT', 'EMERGENCY', 'ERROR'].includes(a.level) ? 'red' : 'amber'}>{a.level.toLowerCase()}</Chip><span>{a.text}</span></li>)}</ul></section>;
 }
 
 export function Storage({ data, history, open, navigate, full, action }) {
-  const nas = data.nas, problems = storageProblems(nas, full ? data.host : null);
+  const nas = data.nas, links = Boolean(data.nasLinks && nas), problems = storageProblems(nas, full ? data.host : null);
+  const heading = <>{links && <NasLink links page="storage" className="panel-link">TrueNAS<ExternalLink size={12} /></NasLink>}{action}</>;
   const refresh = <RefreshButton sources={full ? ['nas', 'proxmox'] : ['nas']} label="Refresh storage readings" />;
-  if (!full) return <Panel id="storage" title="NAS & storage" icon={Database} logo={data.integrations.branding?.nas} className="storage-panel" refresh={refresh} action={action}>
+  if (!full) return <Panel id="storage" title="NAS & storage" icon={Database} logo={data.integrations.branding?.nas} className="storage-panel" refresh={refresh} action={heading}>
     {nas ? <>
       {problems.some(p => p.tone === 'red') && <button className="storage-callout" onClick={() => navigate('storage')}><OctagonAlert size={15} /><span>{problems.filter(p => p.tone === 'red').map(p => p.title).join(' · ')}</span><ArrowRight size={14} /></button>}
       <div className="pool-rows">{nas.pools.map(p => <PoolRow key={p.name} p={p} open={() => navigate('storage')} />)}</div>
@@ -133,13 +140,13 @@ export function Storage({ data, history, open, navigate, full, action }) {
     </> : <Empty title="Bring your NAS into view" text={data.sources.find(s => s.id === 'nas')?.message} />}
   </Panel>;
   return <div className="storage-page">
-    <Panel id="storage" title="NAS & storage" icon={Database} logo={data.integrations.branding?.nas} className="storage-panel full-panel" refresh={refresh} action={action}>
-      {nas ? <><Summary nas={nas} problems={problems} /><div className="pool-grid">{nas.pools.map(p => <PoolCard key={p.name} p={p} />)}</div></> : <Empty title="Bring your NAS into view" text={data.sources.find(s => s.id === 'nas')?.message} />}
+    <Panel id="storage" title="NAS & storage" icon={Database} logo={data.integrations.branding?.nas} className="storage-panel full-panel" refresh={refresh} action={heading}>
+      {nas ? <><Summary nas={nas} problems={problems} /><div className="pool-grid">{nas.pools.map(p => <PoolCard key={p.name} p={p} links={links} />)}</div></> : <Empty title="Bring your NAS into view" text={data.sources.find(s => s.id === 'nas')?.message} />}
     </Panel>
-    <Problems problems={problems} />
+    <Problems problems={problems} links={links} />
     {data.host?.storage?.length > 0 && <ProxmoxStorage storage={data.host.storage} open={open} />}
     {nas && <section className="storage-section"><h3>NAS activity <small>Logical reads and writes across all pools</small></h3><div className="panel storage-chart"><Chart statistics={history.statistics} points={history.points} loading={history.loading} metric="nas.read" secondary="nas.write" scale={1e6} unit=" MB/s" title="NAS read and write" height={150} /></div></section>}
-    {nas && <NasAlerts nas={nas} />}
+    {nas && <NasAlerts nas={nas} links={links} />}
     <p className="storage-footnote"><ShieldCheck size={14} />Read-only view. Homebase never clears errors, resumes scrubs or changes pools. Last NAS reading {age(data.sources.find(s => s.id === 'nas')?.observedAt)}.</p>
   </div>;
 }

@@ -63,7 +63,7 @@ def pool(p, children):
     read, write = iostats(p['name'])
     all_disks = disks(p.get('topology'))
     total = lambda key: sum(d[key] or 0 for d in all_disks) if all_disks else None
-    return {'name': p['name'], 'status': p.get('status'), 'statusCode': p.get('status_code'), 'statusDetail': p.get('status_detail'), 'healthy': p.get('healthy'),
+    return {'id': p.get('id'), 'name': p['name'], 'status': p.get('status'), 'statusCode': p.get('status_code'), 'statusDetail': p.get('status_detail'), 'healthy': p.get('healthy'),
             'used': p.get('allocated'), 'total': p.get('size'), 'free': p.get('free'), 'fragmentation': p.get('fragmentation'),
             'layout': layout(p.get('topology')), 'disks': all_disks, 'scan': scan(p.get('scan')),
             'readErrors': total('readErrors'), 'writeErrors': total('writeErrors'), 'checksumErrors': total('checksumErrors'),
