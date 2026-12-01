@@ -123,6 +123,14 @@ def compute_metrics(config):
     return json.loads(ssh(config['hostTarget'], 'python3 -', COMPUTE_PROBE.read_text()))
 
 
+NAS_PROBE = Path(__file__).with_name('read-truenas.py')
+
+
+def nas_metrics(config):
+    """TrueNAS pools, health and active alerts, read by a read-only administrator over SSH."""
+    return json.loads(ssh(config['nasTarget'], 'python3 -', NAS_PROBE.read_text()))
+
+
 class Delivery:
     """Authenticated transport to the dashboard's collector endpoints."""
 

@@ -29,17 +29,25 @@ export function sanitizeFeed(scope, payload) {
       id: text(w.id, 80), label: text(w.label, 80), usedPercent: number(w.usedPercent, 100), durationMins: number(w.durationMins), resetsAt: number(w.resetsAt),
     })).filter(w => w.usedPercent !== null && w.resetsAt !== null) : [] } : null];
   }));
-  if (scope === 'nas') return {
-    hostname: text(payload.hostname, 80), version: text(payload.version, 80), uptime: number(payload.uptime),
-    memoryTotal: number(payload.memoryTotal), memoryAvailable: number(payload.memoryAvailable),
-    netRx: number(payload.netRx), netTx: number(payload.netTx),
-    pools: Array.isArray(payload.pools) ? payload.pools.slice(0, 30).map(p => ({
-      name: text(p.name, 100), status: text(p.status, 40), used: number(p.used), total: number(p.total), free: number(p.free),
+  if (scope === 'nas') {
+    const scan = s => s && typeof s === 'object' ? { function: text(s.function, 20), state: text(s.state, 20), percentage: number(s.percentage, 101), startedAt: number(s.startedAt), endedAt: number(s.endedAt), paused: s.paused === true, errors: number(s.errors), secondsLeft: number(s.secondsLeft) } : null;
+    const pool = p => ({
+      name: text(p.name, 100), status: text(p.status, 40), statusCode: text(p.statusCode, 40), statusDetail: text(p.statusDetail, 300), healthy: typeof p.healthy === 'boolean' ? p.healthy : null,
+      used: number(p.used), total: number(p.total), free: number(p.free), fragmentation: number(p.fragmentation, 100),
+      layout: p.layout && typeof p.layout === 'object' ? { kind: text(p.layout.kind, 20), disks: number(p.layout.disks, 1000), vdevs: number(p.layout.vdevs, 1000) } : null,
+      disks: Array.isArray(p.disks) ? p.disks.slice(0, 60).map(d => ({ name: text(d.name, 60), group: text(d.group, 20), layout: text(d.layout, 20), status: text(d.status, 30), readErrors: number(d.readErrors), writeErrors: number(d.writeErrors), checksumErrors: number(d.checksumErrors) })) : [],
+      scan: scan(p.scan),
       readErrors: number(p.readErrors), writeErrors: number(p.writeErrors), checksumErrors: number(p.checksumErrors),
       readBytes: number(p.readBytes), writeBytes: number(p.writeBytes),
-    })) : [],
-    alerts: Array.isArray(payload.alerts) ? payload.alerts.slice(0, 50).map(a => ({ id: text(a.id), level: text(a.level, 30), title: text(a.title, 160) })) : [],
-  };
+      datasets: Array.isArray(p.datasets) ? p.datasets.slice(0, 8).map(d => ({ name: text(d.name, 120), used: number(d.used) })) : [],
+    });
+    return {
+      hostname: text(payload.hostname, 80), version: text(payload.version, 80), uptime: number(payload.uptime),
+      pools: Array.isArray(payload.pools) ? payload.pools.slice(0, 30).map(pool) : [],
+      boot: payload.boot && typeof payload.boot === 'object' ? pool(payload.boot) : null,
+      alerts: Array.isArray(payload.alerts) ? payload.alerts.slice(0, 50).map(a => ({ level: text(a.level, 30), kind: text(a.kind, 80), text: text(a.text, 240) })) : [],
+    };
+  }
   if (scope === 'compute') return sanitizeCompute(payload);
   throw new Error('Unsupported feed');
 }
@@ -56,25 +64,45 @@ export function guestFromResource(r, feed) {
   };
 }
 
+const size = n => { if (!Number.isFinite(n)) return '—'; const u = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'], i = n > 0 ? Math.min(5, Math.floor(Math.log(n) / Math.log(1024))) : 0; return `${(n / 1024 ** i).toFixed(i >= 4 ? 1 : 0)} ${u[i]}`; };
+const errorCount = p => (p.readErrors || 0) + (p.writeErrors || 0) + (p.checksumErrors || 0);
+
 export function deriveAlerts(snapshot) {
   const alerts = [];
-  const add = (id, title, detail, severity, target) => alerts.push({ id, title, detail, severity, target, signature: `${title}:${detail}` });
+  // The signature decides when an acknowledged alert comes back. Keep it stable for readings that drift (free space).
+  const add = (id, title, detail, severity, target, signature = `${title}:${detail}`) => alerts.push({ id, title, detail, severity, target, signature });
+  const capacity = (id, name, used, total, where) => {
+    const pct = percent(used, total);
+    if (pct === null || pct < 85) return;
+    const step = pct >= 95 ? 95 : pct >= 90 ? 90 : 85;
+    add(id, `${name} is ${pct.toFixed(0)}% full`, `${size(total - used)} free of ${size(total)} · ${where}`, pct >= 95 ? 'error' : 'warning', 'storage', `${id}:${step}`);
+  };
+  const health = (id, name, p) => {
+    const errors = errorCount(p), unhealthy = p.status !== 'ONLINE' || p.healthy === false || (p.statusCode && p.statusCode !== 'OK');
+    if (!unhealthy && !errors) return;
+    const counts = [p.checksumErrors && `${p.checksumErrors.toLocaleString()} checksum`, p.readErrors && `${p.readErrors.toLocaleString()} read`, p.writeErrors && `${p.writeErrors.toLocaleString()} write`].filter(Boolean).join(', ');
+    const title = p.statusCode === 'CORRUPT_DATA' ? `${name} has damaged data` : p.status !== 'ONLINE' ? `${name} is ${p.status.toLowerCase()}` : `${name} recorded disk errors`;
+    add(id, title, [counts && `${counts} errors`, 'Open Storage for what this means and what to do.'].filter(Boolean).join(' · '), 'error', 'storage', `${id}:${p.statusCode}:${p.status}:${errors > 0}`);
+  };
   if (snapshot.host && snapshot.sources.find(s => s.id === 'proxmox')?.status === 'connected') {
     if (snapshot.host.pressure?.memory?.some > 5) add('host:pressure', 'Host memory contention', `Memory PSI ${snapshot.host.pressure.memory.some.toFixed(1)}%.`, 'warning', 'compute');
     const thermal=thermalState(snapshot.host);
     if (thermal.alert) add('host:temperature', thermal.label, `${snapshot.host.cpuTemperature.toFixed(1)}°C package${Number.isFinite(snapshot.host.cpu)?` · ${snapshot.host.cpu.toFixed(0)}% CPU`:''}${thermal.limit ? ` · ${thermal.limit}°C rated limit` : ''}.`, 'warning', 'compute');
-    for (const s of snapshot.host.storage || []) if (percent(s.used, s.total) >= 85) add(`host:storage:${s.name}`, `${s.name} is nearing capacity`, `${percent(s.used, s.total).toFixed(0)}% used.`, 'warning', 'storage');
+    for (const s of snapshot.host.storage || []) capacity(`host:storage:${s.name}`, s.name, s.used, s.total, 'Proxmox storage');
   }
   for (const vm of snapshot.vms) {
     if (vm.status === 'running' && vm.guest?.pressure?.memory?.some > 5) add(`guest:${vm.id}:pressure`, `${vm.name} is waiting on memory`, `Memory PSI ${vm.guest.pressure.memory.some.toFixed(1)}%.`, 'warning', 'vms');
   }
-  if (snapshot.nas) for (const pool of snapshot.nas.pools) {
-    if (pool.status !== 'ONLINE') add(`nas:${pool.name}:health`, `${pool.name}: ${pool.status}`, 'TrueNAS reports a pool health issue.', 'error', 'storage');
-    if (pool.checksumErrors > 0 || pool.readErrors > 0 || pool.writeErrors > 0) add(`nas:${pool.name}:errors`, `${pool.name} has recorded errors`, `Read ${pool.readErrors ?? '—'} · write ${pool.writeErrors ?? '—'} · checksum ${pool.checksumErrors ?? '—'}.`, 'error', 'storage');
-    if (percent(pool.used, pool.total) >= 85) add(`nas:${pool.name}:capacity`, `${pool.name} is nearing capacity`, `${percent(pool.used, pool.total).toFixed(0)}% used.`, 'warning', 'storage');
+  if (snapshot.nas) {
+    for (const pool of snapshot.nas.pools) {
+      health(`nas:${pool.name}:health`, pool.name, pool);
+      capacity(`nas:${pool.name}:capacity`, pool.name, pool.used, pool.total, 'NAS pool');
+      if (pool.scan?.paused) add(`nas:${pool.name}:scrub`, `${pool.name} scrub is paused`, `Stopped at ${Math.floor(pool.scan.percentage ?? 0)}%. Resume it in TrueNAS so ZFS can finish checking the pool.`, 'warning', 'storage', `nas:${pool.name}:scrub:paused`);
+    }
+    if (snapshot.nas.boot) health('nas:boot:health', 'NAS boot drive', snapshot.nas.boot);
   }
   for (const source of snapshot.sources) if (['stale', 'error'].includes(source.status)) add(`source:${source.id}`, `${source.label} needs a connection check`, source.message, 'warning', 'connections');
-  return alerts;
+  return alerts.sort((a, b) => (a.severity === 'error' ? 0 : 1) - (b.severity === 'error' ? 0 : 1));
 }
 
 export function chartValues(snapshot) {

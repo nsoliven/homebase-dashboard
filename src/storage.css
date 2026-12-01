@@ -1,0 +1,125 @@
+/* Alerts, NAS and storage. One tone per state: red = health, amber = space or maintenance, accent = fine. */
+:root { --red-soft: #ff6b5c17; }
+.dot.red { background: var(--red); }
+
+/* Alert cards */
+.alert-stack { display: grid; gap: 8px; margin: 4px 0 18px; }
+.alert-card { --tone: var(--amber); --tone-soft: var(--amber-soft); display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 12px 10px 10px; border: 1px solid color-mix(in srgb, var(--tone) 22%, var(--line)); border-radius: 12px; background: linear-gradient(90deg, var(--tone-soft), transparent 60%), var(--surface); }
+.alert-card.error { --tone: var(--red); --tone-soft: var(--red-soft); }
+.alert-glyph { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; color: var(--tone, var(--amber)); background: color-mix(in srgb, var(--tone, var(--amber)) 14%, transparent); }
+.alert-text { display: grid; gap: 3px; min-width: 0; text-align: left; }
+.alert-text strong { font-size: 13px; font-weight: 550; color: var(--ink); letter-spacing: -.1px; }
+.alert-text span { font-size: 11.5px; color: var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alert-text:hover strong { color: var(--tone); }
+.alert-actions { display: flex; align-items: center; gap: 6px; }
+.alert-actions button { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 11px; color: var(--body); border: 1px solid var(--line-strong); background: var(--surface-raised); white-space: nowrap; }
+.alert-actions button:hover { color: var(--ink); border-color: color-mix(in srgb, var(--tone) 40%, var(--line-strong)); }
+.alert-actions .alert-ack { border-color: transparent; background: transparent; color: var(--muted); }
+.alert-more { justify-self: start; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); padding: 2px 4px; }
+.alert-more:hover { color: var(--accent); }
+
+/* Shared */
+.capacity-bar { --tone: var(--accent); height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.capacity-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--tone); transition: width .4s ease; }
+.capacity-bar.sm { height: 4px; } .capacity-bar.lg { height: 10px; }
+.capacity-bar.amber { --tone: var(--amber); } .capacity-bar.red { --tone: var(--red); } .capacity-bar.neutral { --tone: var(--body); }
+.state-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 99px; font-size: 10.5px; font-weight: 500; white-space: nowrap; color: var(--green); background: var(--green-soft); }
+.state-chip.amber { color: var(--amber); background: var(--amber-soft); }
+.state-chip.red { color: var(--red); background: var(--red-soft); }
+.pool-facts dd.red { color: var(--red); } .pool-facts dd.amber { color: var(--amber); }
+
+/* Overview panel */
+.storage-callout { display: flex; align-items: center; gap: 8px; width: 100%; margin: -4px 0 14px; padding: 9px 11px; border-radius: 10px; color: var(--red); background: var(--red-soft); font-size: 11.5px; text-align: left; }
+.storage-callout span { flex: 1; min-width: 0; color: var(--ink); }
+.pool-rows { display: grid; gap: 4px; }
+.pool-row { display: grid; gap: 8px; width: 100%; text-align: left; padding: 10px; margin: 0 -10px; width: calc(100% + 20px); border-radius: 10px; }
+.pool-row:hover { background: var(--surface-hover); }
+.pool-row-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.pool-row-head > div:first-child { display: grid; gap: 2px; }
+.pool-row-head strong { font-size: 13px; font-weight: 550; color: var(--ink); }
+.pool-row-head span { font-size: 10.5px; color: var(--muted); }
+.pool-row-free { text-align: right; }
+.pool-row-free strong { font-size: 15px; font-weight: 500; letter-spacing: -.3px; }
+.pool-row-free span { margin-left: 4px; }
+.pool-row-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 10.5px; color: var(--muted); }
+
+/* Storage page */
+.storage-page { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; min-width: 0; }
+/* Focused pages make every .panel span 12 columns; here panels sit in a single column. */
+.focused .storage-page .panel, [data-design] .focused .storage-page .panel { grid-column: auto; }
+.storage-page > .storage-panel, [data-design] .focused .storage-page > .storage-panel { order: 0; }
+.storage-page > .panel { padding-bottom: 19px; }
+.storage-summary { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; padding: 2px 0 22px; margin-bottom: 20px; border-bottom: 1px solid var(--line); }
+.storage-summary > div:first-child { display: grid; gap: 6px; }
+.storage-summary > div:first-child strong { font-size: 40px; font-weight: 450; letter-spacing: -1.5px; line-height: 1; color: var(--ink); }
+.storage-summary small { font-size: 12px; color: var(--muted); }
+.storage-summary > div:last-child { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--surface-raised); border: 1px solid var(--line); }
+.storage-summary > div:last-child span { display: grid; gap: 2px; }
+.storage-summary > div:last-child strong { font-size: 13px; font-weight: 550; color: var(--ink); }
+.storage-summary > .red { color: var(--red); } .storage-summary > .amber { color: var(--amber); } .storage-summary > .green { color: var(--green); }
+.pool-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.pool-card { --tone: var(--accent); display: grid; gap: 14px; align-content: start; padding: 16px; border-radius: 14px; background: var(--surface-raised); border: 1px solid var(--line); min-width: 0; }
+.pool-card.red { --tone: var(--red); border-color: color-mix(in srgb, var(--red) 30%, var(--line)); }
+.pool-card.amber { --tone: var(--amber); }
+.pool-card header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pool-card header > div { display: flex; align-items: center; gap: 8px; color: var(--muted); min-width: 0; }
+.pool-card h3 { font-size: 15px; font-weight: 550; color: var(--ink); letter-spacing: -.2px; overflow: hidden; text-overflow: ellipsis; }
+.pool-card-capacity { display: flex; align-items: baseline; gap: 8px; }
+.pool-card-capacity strong { font-size: 28px; font-weight: 450; letter-spacing: -1px; color: var(--ink); }
+.pool-card-capacity span { font-size: 12px; color: var(--muted); }
+.pool-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin: 0; }
+.pool-facts dt { font-size: 10.5px; color: var(--muted); margin-bottom: 2px; }
+.pool-facts dd { margin: 0; font-size: 12.5px; color: var(--ink); }
+.pool-section { display: grid; gap: 7px; padding-top: 12px; border-top: 1px solid var(--line); }
+.disk-row, .dataset-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11.5px; color: var(--body); }
+.disk-row > span:first-child { display: flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 11px; }
+.disk-row > span:last-child { font-size: 11px; color: var(--muted); text-align: right; }
+.disk-row > span.red { color: var(--red); }
+.dataset-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(40px, 1fr) auto; }
+.dataset-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dataset-row b { font-weight: 450; font-size: 11px; color: var(--muted); min-width: 62px; text-align: right; }
+.dataset-bar { height: 4px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.dataset-bar > span { display: block; height: 100%; border-radius: inherit; background: color-mix(in srgb, var(--tone) 70%, var(--body)); }
+
+.storage-section { display: grid; gap: 12px; min-width: 0; }
+.storage-section > h3 { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: 15px; font-weight: 550; color: var(--ink); letter-spacing: -.2px; }
+.storage-section > h3 small { font-size: 12px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
+.problem-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+.problem-card { --tone: var(--amber); display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; padding: 14px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--tone) 22%, var(--line)); background: linear-gradient(180deg, color-mix(in srgb, var(--tone) 7%, transparent), transparent 70%), var(--surface); }
+.problem-card.red { --tone: var(--red); }
+.problem-card h4 { font-size: 13.5px; font-weight: 550; color: var(--ink); margin-bottom: 4px; }
+.problem-card p { font-size: 12px; line-height: 1.6; color: var(--body); }
+.problem-card ol { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 5px; font-size: 11.5px; line-height: 1.55; color: var(--body); }
+.problem-card li::marker { color: var(--tone); }
+
+.pve-table { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
+.pve-head, .pve-row { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(180px, 2fr) 96px; align-items: center; gap: 18px; padding: 12px 16px; }
+.pve-head { font-size: 10.5px; color: var(--muted); border-bottom: 1px solid var(--line); padding-block: 9px; }
+.pve-head > span:last-child, .pve-free { text-align: right; }
+.pve-row { width: 100%; text-align: left; border-bottom: 1px solid var(--line); }
+.pve-row:last-child { border-bottom: 0; }
+.pve-row:hover { background: var(--surface-hover); }
+.pve-name { display: grid; gap: 2px; min-width: 0; }
+.pve-name strong { font-size: 12.5px; font-weight: 550; color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
+.pve-name small, .pve-usage small { font-size: 10.5px; color: var(--muted); }
+.pve-usage { display: grid; gap: 6px; }
+.pve-free { font-size: 13px; color: var(--ink); }
+.pve-free.amber { color: var(--amber); } .pve-free.red { color: var(--red); }
+.storage-chart { padding-bottom: 14px; }
+.nas-alerts { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.nas-alerts li { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: start; gap: 12px; padding: 11px 16px; font-size: 12px; line-height: 1.55; color: var(--body); border-bottom: 1px solid var(--line); }
+.nas-alerts li:last-child { border-bottom: 0; }
+.nas-alerts .state-chip { justify-self: start; margin-top: 1px; }
+.storage-footnote { display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--muted); }
+
+@media (max-width: 700px) {
+  .alert-card { grid-template-columns: 32px minmax(0, 1fr); }
+  .alert-text span { white-space: normal; }
+  .alert-actions { grid-column: 2; }
+  .storage-summary > div:first-child strong { font-size: 32px; }
+  .pve-head { display: none; }
+  .pve-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; }
+  .pve-usage { grid-column: 1 / -1; grid-row: 2; }
+  .problem-list, .pool-grid { grid-template-columns: 1fr; }
+  .nas-alerts li { grid-template-columns: 1fr; gap: 6px; }
+}

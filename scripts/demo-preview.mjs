@@ -11,6 +11,7 @@ import { Store } from '../server/store.mjs';
 import { METRIC_ID, RANGES, metricHistory, metricSpec } from '../server/metrics.mjs';
 import { GROUP_ID, groupDetail } from '../server/compute-groups.mjs';
 import { demoProxy } from './demo-proxy.mjs';
+import { deriveAlerts } from '../server/model.mjs';
 
 // In-memory only; synthetic samples through the production metric tiers.
 const metricStore = new Store(':memory:');
@@ -38,7 +39,7 @@ const host = {
   uptime:734400, memoryUsed:42*GiB, memoryTotal:96*GiB, memoryAvailable:54*GiB,
   swapUsed:0, pressure, zfsHealth:'ONLINE', backupAt:now-7200000,
   diskReadRate:18e6, diskWriteRate:6e6,
-  storage:[{name:'Fast storage',type:'ZFS',status:'available',used:680*GiB,total:2048*GiB}],
+  storage:[{name:'fast-zfs',type:'zfspool',status:'available',used:1780*GiB,total:2048*GiB},{name:'local',type:'dir',status:'available',used:120*GiB,total:260*GiB},{name:'backups-nfs',type:'nfs',status:'available',used:900*GiB,total:4096*GiB}],
 };
 const vms = ['Workspace','Gateway','Web services','Build runner','Sandbox'].map((name,i) => ({
   id:200+i, name, node:'Compute host', type:i===2?'lxc':'qemu',
@@ -67,22 +68,32 @@ const applications = [
   ['monitoring','Monitoring','Applications','Signals across the lab'],
 ].map(([id,name,category,description])=>({id,name,category,description,iconUrl:`/api/apps/${id}/icon`}));
 const integrations = {applications,branding:{nas:'/api/branding/nas/icon',proxmox:'/api/branding/proxmox/icon',router:'/api/branding/router/icon'},proxy:demoProxy(now)};
+const TiB = 1024 * GiB;
+const disk = (name, checksumErrors = 0) => ({ name, group: 'data', layout: 'MIRROR', status: 'ONLINE', readErrors: 0, writeErrors: 0, checksumErrors });
+const demoNas = { hostname: 'sample-nas', version: '25.10', uptime: 1_130_000, readRate: 38e6, writeRate: 6e6,
+  pools: [
+    { name: 'Archive', status: 'ONLINE', statusCode: 'CORRUPT_DATA', statusDetail: 'Sample: one or more devices has experienced an error resulting in data corruption.', healthy: false, used: 15.6 * TiB, total: 18.2 * TiB, free: 2.6 * TiB, fragmentation: 48, layout: { kind: 'mirror', disks: 2, vdevs: 1 }, disks: [disk('sda', 12), disk('sdb', 12)], scan: { function: 'SCRUB', state: 'SCANNING', percentage: 17, paused: true, errors: 0 }, readErrors: 0, writeErrors: 0, checksumErrors: 24, datasets: [{ name: 'media', used: 10.8 * TiB }, { name: 'projects', used: 2.5 * TiB }, { name: 'backups', used: 1.8 * TiB }, { name: 'vm-images', used: 0.7 * TiB }] },
+    { name: 'Photos', status: 'ONLINE', statusCode: 'OK', healthy: true, used: 2.7 * TiB, total: 7.3 * TiB, free: 4.6 * TiB, fragmentation: 28, layout: { kind: 'single disk', disks: 1, vdevs: 1 }, disks: [disk('sdc')], scan: { function: 'SCRUB', state: 'FINISHED', percentage: 100, endedAt: now - 8 * 86400000, errors: 0 }, readErrors: 0, writeErrors: 0, checksumErrors: 0, datasets: [{ name: 'library', used: 2.6 * TiB }, { name: 'imports', used: 0.1 * TiB }] },
+    { name: 'Scratch', status: 'ONLINE', statusCode: 'OK', healthy: true, used: 5.8 * TiB, total: 7.3 * TiB, free: 1.5 * TiB, fragmentation: 2, layout: { kind: 'single disk', disks: 1, vdevs: 1 }, disks: [disk('sdd')], scan: { function: 'SCRUB', state: 'FINISHED', percentage: 100, endedAt: now - 15 * 86400000, errors: 0 }, readErrors: 0, writeErrors: 0, checksumErrors: 0, datasets: [{ name: 'renders', used: 5.8 * TiB }] },
+  ],
+  boot: { name: 'boot-pool', status: 'ONLINE', statusCode: 'OK', healthy: true, used: 18 * GiB, total: 476 * GiB, readErrors: 0, writeErrors: 0, checksumErrors: 0, disks: [], datasets: [] },
+  alerts: [{ level: 'CRITICAL', kind: 'VolumeStatus', text: "Sample: pool Archive state is ONLINE: one or more devices has experienced an error resulting in data corruption." }, { level: 'WARNING', kind: 'ScrubPaused', text: "Sample: scrub for pool 'Archive' is paused for more than 8 hours." }] };
 const snapshot = {
-  observedAt:now,host,vms,agents,alerts:[],nas:null,
+  observedAt:now,host,vms,agents,alerts:[],nas:demoNas,
   quotas:{codex:{observedAt:now,windows:windows(18,26)},claude:null},
   router:{model:'Network gateway',firmware:'Stable release',uptime:734400,clients:24,
     interface:'wan0',downMbps:42.8,upMbps:8.2,latency:12,packetLoss:0},
   sources:['proxmox','host','nas','router','agents','quotas','compute'].map(id=>({
     id,label:{proxmox:'Proxmox',host:'Host telemetry',nas:'TrueNAS',router:'Network',agents:'T3 sessions',quotas:'AI usage',compute:'GPU & CPU'}[id],
-    status:id==='nas'?'unavailable':'connected',observedAt:id==='nas'?null:now,
-    message:id==='nas'?'Configure a dedicated read-only connection.':'Sample readings for this demo.',
+    status:'connected',observedAt:now,
+    message:'Sample readings for this demo.',
   })),
 };
+snapshot.alerts=deriveAlerts(snapshot).map(a=>({...a,acknowledged:false}));
 const lastRefresh={};
 function refreshCapabilities(){
-  const ids=['proxmox','host','router','agents','quotas','proxy','compute',...vms.filter(v=>v.guest).map(v=>`guest:${v.id}`)];
+  const ids=['proxmox','host','nas','router','agents','quotas','proxy','compute',...vms.filter(v=>v.guest).map(v=>`guest:${v.id}`)];
   return {...Object.fromEntries(ids.map(id=>[id,{id,available:true,minIntervalMs:10000,lastRequestedAt:lastRefresh[id]||null,reason:'Sample refresh for this demo.'}])),
-    nas:{id:'nas',available:false,reason:'TrueNAS is not connected, so there is nothing to re-collect.'},
     'claude-statusline':{id:'claude-statusline',available:false,reason:'Claude status-line readings arrive only when Claude Code renders its status line after a real response. They cannot be requested.'}};
 }
 const demoSnapshot=()=>({...snapshot,compute:demoCompute.view(),refresh:refreshCapabilities()});
