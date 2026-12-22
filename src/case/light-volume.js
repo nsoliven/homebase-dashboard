@@ -31,6 +31,11 @@ setLight(emptyLight());
 
 // encoded texel: x = sqrt(mean light / range), yzw = direction / 3.2 + 0.5
 const PARS = /* glsl */`
+#ifdef LV_IN
+  #define LV_GLINT 0.45   // inside, most lamps would be hidden by the case
+#else
+  #define LV_GLINT 1.1
+#endif
 uniform sampler3D lvRgbT, lvSkyT; uniform sampler2D lvDeskT; uniform vec3 lvMin, lvSize, lvColor, lvAmbient; uniform float lvBias, lvTrans, lvGrain; varying vec3 vLvPos;
 float lvRead(sampler3D t, vec3 p, vec3 n, float range){
   vec3 u=(p-lvMin)/lvSize; vec4 s=texture(t,clamp(u,0.0,1.0)); vec3 d=(s.yzw-0.5)*3.2;
@@ -48,6 +53,12 @@ if(lvGrain>0.0){ vec3 q=vLvPos*lvGrain; float fade=1.0-smoothstep(0.35,1.2,lengt
   if(fade>0.01){ vec3 g=vec3(lvNoise(q),lvNoise(q+17.3),lvNoise(q+41.7))-0.5; normal=normalize(normal+g*0.04*fade); } }
 `;
 const APPLY = /* glsl */`
+// A lamp mirrored in a small shiny part is a pinpoint hundreds of times brighter than white. The glow pass would swell it into a
+// white ball that blinks as the camera turns, so highlights stop below the point where glow starts.
+reflectedLight.directSpecular=min(reflectedLight.directSpecular,vec3(LV_GLINT));
+#ifdef USE_CLEARCOAT
+  clearcoatSpecularDirect=min(clearcoatSpecularDirect,vec3(LV_GLINT));
+#endif
 {
   vec3 lvN=inverseTransformDirection(geometryNormal,viewMatrix), lvV=inverseTransformDirection(geometryViewDir,viewMatrix), lvR=reflect(-lvV,lvN);
   #ifdef LV_DESK

@@ -6,6 +6,12 @@ import { useComputeLive, useNow } from './hooks.js';
 import { RefreshButton } from './refresh.jsx';
 import { BandChart, formatValue, useMetric } from './metrics.jsx';
 import { groupOf } from '../server/compute-groups.mjs';
+// Drawn from the 3D model by `npm run art:parts`; the coordinates below are where its parts land in these pictures.
+import gpuCard from './art/gpu-card.webp';
+import gpuFan from './art/gpu-fan.webp';
+import gpuFanMid from './art/gpu-fan-mid.webp';
+import gpuFanBlur from './art/gpu-fan-blur.webp';
+import cpuPackage from './art/cpu-package.webp';
 
 /* ---------- motion: one rAF loop, data-driven speeds, nothing decorative ---------- */
 // Visual speed is capped below the wagon-wheel threshold (blade pitch / frame),
@@ -17,15 +23,14 @@ const prefersReduced = () => typeof window !== 'undefined' && window.matchMedia?
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export const blurFor = rps => smoothstep(0.3, 1.8, rps);
-/** Opacity-only blend from crisp blades to trailing copies and a blur disc. */
+/** Opacity-only blend from crisp blades to a blur disc. */
 function applyBlur(rotor, rps, cache) {
   const b = blurFor(rps);
   if (cache && Math.abs(cache.blur - b) < 0.008 && !(b === 0 && cache.blur !== 0)) return;
   if (cache) cache.blur = b;
-  const crisp = rotor.querySelector('.fan-crisp'), disc = rotor.querySelector('.fan-disc'), ghosts = rotor.querySelectorAll('.fan-ghost');
+  const crisp = rotor.querySelector('.fan-crisp'), disc = rotor.querySelector('.fan-disc');
   if (crisp) crisp.style.opacity = (1 - 0.82 * b).toFixed(3);
   if (disc) disc.style.opacity = (0.94 * b).toFixed(3);
-  ghosts.forEach((g, i) => { g.style.opacity = (b * (i ? 0.2 : 0.36)).toFixed(3); });
 }
 function tick(t) {
   const dt = last ? Math.min(0.1, (t - last) / 1000) : 0;
@@ -36,7 +41,7 @@ function tick(t) {
     s.speed += (s.target - s.speed) * Math.min(1, dt * 1.1);
     if (s.target === 0 && Math.abs(s.speed) < 0.003) s.speed = 0;
     if (s.speed) { s.angle = (s.angle + s.speed * 360 * dt) % 360; s.el.style.transform = `rotate(${s.angle.toFixed(2)}deg)`; moving = true; }
-    applyBlur(s.el, s.speed, s);
+    applyBlur(s.el, Math.abs(s.speed), s);
   }
   frame = moving || [...spinners].some(s => s.target) ? requestAnimationFrame(tick) : null;
   if (!frame) last = 0;
@@ -44,9 +49,9 @@ function tick(t) {
 function kick() { if (!frame && spinners.size && !document.hidden) { last = 0; frame = requestAnimationFrame(tick); } }
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', kick);
 
-/** Spins `ref` at `rps` while `enabled`. Reduced motion: no spin, static blur proportional to speed. */
+/** Spins `ref` at `rps` (negative turns it the other way) while `enabled`. Reduced motion: no spin, static blur proportional to speed. */
 function useSpin(ref, rps, enabled) {
-  const spinner = useRef(null), target = clamp(rps || 0, 0, MAX_RPS);
+  const spinner = useRef(null), target = clamp(rps || 0, -MAX_RPS, MAX_RPS);
   useEffect(() => {
     if (!enabled || !ref.current || prefersReduced()) return;
     const s = { el: ref.current, angle: spinner.current?.angle || 0, speed: spinner.current?.speed ?? 0, target, blur: -1 };
@@ -55,7 +60,7 @@ function useSpin(ref, rps, enabled) {
   }, [enabled]);
   useEffect(() => {
     if (spinner.current && spinners.has(spinner.current)) { spinner.current.target = target; kick(); }
-    else if (ref.current) applyBlur(ref.current, target);
+    else if (ref.current) applyBlur(ref.current, Math.abs(target));
   }, [target, enabled]);
 }
 function useOnScreen(ref) {
@@ -240,53 +245,30 @@ function Stage({ className, box, spots, art, left, right, openGroup }) {
   </div>;
 }
 
-/* ---------- fans ---------- */
-function Blades({ count, r, className }) {
-  return <g className={className}>{Array.from({ length: count }, (_, i) => <path key={i} transform={`rotate(${i * 360 / count})`} d={`M0,-${r * 0.24} C${r * 0.24},-${r * 0.36} ${r * 0.48},-${r * 0.66} ${r * 0.36},-${r * 0.96} C${r * 0.18},-${r * 0.92} ${r * 0.04},-${r * 0.62} -${r * 0.1},-${r * 0.25} Z`} className="gpu-blade" />)}</g>;
-}
-function GpuFan({ cx, cy, r, rps, enabled }) {
-  const rotor = useRef(null);
+/* ---------- GPU ---------- */
+const GPU_BOX = [520, 236], GPU_FAN = 73, GPU_PLUGS = [[396, 26], [438, 34]], GPU_FANS = [[103.4, 106], [260, 106], [417.3, 106]];
+function GpuFan({ at: [cx, cy], src, rps, enabled }) {
+  const rotor = useRef(null), size = 148, box = { x: -size / 2, y: -size / 2, width: size, height: size };
   useSpin(rotor, rps, enabled);
   return <g transform={`translate(${cx} ${cy})`}>
-    <circle r={r + 4} className="gpu-fan-ring" /><circle r={r} fill="url(#gpu-well)" />
-    {[0.55, 0.8].map(f => <circle key={f} r={r * f} className="gpu-fan-grille" />)}
-    <g ref={rotor} className="rotor">
-      <circle r={r} fill="transparent" />
-      <g transform="rotate(-10)"><Blades count={11} r={r - 3} className="fan-ghost" /></g>
-      <g transform="rotate(-20)"><Blades count={11} r={r - 3} className="fan-ghost" /></g>
-      <Blades count={11} r={r - 3} className="fan-crisp" />
-      <circle r={r - 2} fill="url(#gpu-blur-disc)" className="fan-disc" />
-      <circle r={r * 0.24} className="gpu-hub" /><circle r={r * 0.1} className="gpu-hub-cap" />
-    </g>
+    <g ref={rotor} className="rotor"><image href={src} {...box} className="fan-crisp" /><image href={gpuFanBlur} {...box} className="fan-disc" /></g>
+    <circle r={GPU_FAN + 2} className="gpu-fan-ring" /><circle r="25" className="gpu-hub" /><circle r="7" className="gpu-hub-cap" />
   </g>;
 }
-/* ---------- GPU ---------- */
-const GPU_BOX = [520, 236];
 function GpuArt({ gpu, artRef, animate, overlay }) {
-  const util = gpu?.utilization ?? 0, glow = tempColor(gpu?.temperature), rps = isNumber(gpu?.fan) ? gpu.fan / 100 * MAX_RPS : 0;
-  return <svg ref={artRef} className="gpu-art" viewBox={`0 0 ${GPU_BOX[0]} ${GPU_BOX[1]}`} aria-label={`Illustration of the ${shortGpu(gpu?.name)}; fans at ${fmt(gpu?.fan, 0)}%, ${fmt(util, 0)}% load. Parts are buttons.`} role="group">
+  const util = gpu?.utilization ?? 0, load = clamp(util, 0, 100) / 100, glow = tempColor(gpu?.temperature), rps = isNumber(gpu?.fan) ? gpu.fan / 100 * MAX_RPS : 0;
+  return <svg ref={artRef} className="gpu-art" viewBox={`0 0 ${GPU_BOX[0]} ${GPU_BOX[1]}`} aria-label={`Diagram of the ${shortGpu(gpu?.name)}; fans at ${fmt(gpu?.fan, 0)}%, ${fmt(util, 0)}% load. Parts are buttons.`} role="group">
     <defs>
-      <linearGradient id="gpu-metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f6f7f9" /><stop offset=".45" stopColor="#cdd0d7" /><stop offset="1" stopColor="#e5e7ec" /></linearGradient>
-      <linearGradient id="gpu-plate" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#30333b" /><stop offset="1" stopColor="#15171b" /></linearGradient>
-      <radialGradient id="gpu-well"><stop offset="0" stopColor="#24262c" /><stop offset="1" stopColor="#0d0e11" /></radialGradient>
-      <radialGradient id="gpu-blur-disc"><stop offset=".22" stopColor="#2c2f36" stopOpacity="0" /><stop offset=".27" stopColor="#3a3d45" stopOpacity=".92" /><stop offset=".6" stopColor="#3d4049" stopOpacity=".86" /><stop offset=".9" stopColor="#363941" stopOpacity=".7" /><stop offset="1" stopColor="#2a2c32" stopOpacity="0" /></radialGradient>
-      <filter id="gpu-blur" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="16" /></filter>
+      <filter id="gpu-blur" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="14" /></filter>
     </defs>
     <ellipse cx="262" cy="222" rx="232" ry="14" className="art-shadow" />
-    <ellipse cx="262" cy="214" rx="214" ry="18" filter="url(#gpu-blur)" className="art-glow" style={{ fill: glow, opacity: 0.1 + clamp(util, 0, 100) / 100 * 0.55 }} />
-    <rect x="4" y="12" width="15" height="208" rx="3" fill="url(#gpu-metal)" className="gpu-outline" />
-    {[0, 1, 2, 3, 4, 5, 6].map(i => <rect key={i} x="8" y={30 + i * 24} width="7" height="16" rx="2" className="gpu-vent" />)}
-    <rect x="70" y="212" width="190" height="9" rx="2" className="gpu-fingers" /><rect x="108" y="212" width="4" height="9" className="gpu-notch" />
-    <rect x="298" y="8" width="36" height="12" rx="2.5" className="gpu-connector" />
-    {[0, 1, 2, 3, 4, 5].map(i => <rect key={i} x={302 + i * 5} y="11" width="3" height="5" rx="1" className="gpu-pin" />)}
-    <rect x="18" y="16" width="492" height="198" rx="18" fill="url(#gpu-metal)" className="gpu-outline" />
-    <rect x="28" y="26" width="472" height="178" rx="12" fill="url(#gpu-plate)" />
-    <path d="M206,26 L232,92 L294,92 L320,26 Z M206,204 L232,140 L294,140 L320,204 Z" className="gpu-x" />
-    <line x1="176" x2="350" y1="18.5" y2="18.5" className="gpu-lightbar" style={{ stroke: glow, opacity: 0.35 + clamp(util, 0, 100) / 100 * 0.65 }} />
-    <text x="263" y="112" textAnchor="middle" className="gpu-brand-small">GEFORCE</text>
-    <text x="263" y="128" textAnchor="middle" className="gpu-brand">{(gpu?.name || 'RTX').match(/RTX\s*\d{4}\s*\w*/i)?.[0]?.toUpperCase() || 'GPU'}</text>
-    <GpuFan cx={132} cy={116} r={70} rps={rps} enabled={animate} />
-    <GpuFan cx={394} cy={116} r={70} rps={rps} enabled={animate} />
+    <ellipse cx="262" cy="214" rx="214" ry="18" filter="url(#gpu-blur)" className="art-glow" style={{ fill: glow, opacity: 0.1 + load * 0.55 }} />
+    {GPU_PLUGS.map(([x, w]) => <g key={x}><rect x={x} y="6" width={w} height="14" rx="2.5" className="gpu-connector" />{Array.from({ length: Math.floor(w / 6) }, (_, i) => <rect key={i} x={x + 4 + i * 5.6} y="9" width="3" height="5" rx="1" className="gpu-pin" />)}</g>)}
+    <image href={gpuCard} width={GPU_BOX[0]} height={GPU_BOX[1]} />
+    <rect x="120" y="205" width="3" height="13" className="gpu-notch" />
+    <line x1="289" x2="390" y1="13.6" y2="13.6" className="gpu-lightbar" style={{ stroke: glow, opacity: 0.6 + load * 0.4 }} />
+    <text x="340" y="28.5" textAnchor="middle" className="gpu-brand">GEFORCE {(gpu?.name || 'RTX').match(/RTX\s*\d{4}\s*\w*/i)?.[0]?.toUpperCase() || 'GPU'}</text>
+    {GPU_FANS.map((at, i) => <GpuFan key={i} at={at} src={i === 1 ? gpuFanMid : gpuFan} rps={i === 1 ? -rps : rps} enabled={animate} />)}
     {overlay}
   </svg>;
 }
@@ -295,19 +277,19 @@ function gpuSpots(g) {
   const mem = g.memoryTotal > 0 ? g.memoryUsed / g.memoryTotal * 100 : null;
   const m = (id, label, value) => ({ id, label, value });
   return [
-    { key: 'cooling', group: 'gpu.cooling', n: 2, title: 'Cooling', anchor: [132, 116], hit: [{ circle: [132, 116, 74] }, { circle: [394, 116, 74] }], glow: [{ circle: [132, 116, 75] }, { circle: [394, 116, 75] }],
+    { key: 'cooling', group: 'gpu.cooling', n: 2, title: 'Cooling', anchor: GPU_FANS[0], hit: GPU_FANS.map(f => ({ circle: [...f, GPU_FAN + 4] })), glow: GPU_FANS.map(f => ({ circle: [...f, GPU_FAN + 4] })),
       value: `${fmt(g.fan, 0)}% fan`, detail: g.fan === 0 ? 'Zero-RPM mode · fans stopped' : 'Fan duty target from the driver', metrics: [m('gpu.fan', 'Fan duty', formatValue(g.fan, '%'))] },
-    { key: 'memory', group: 'gpu.memory', n: 1, title: 'Video memory', anchor: [228, 60], hit: [{ rect: [206, 26, 114, 64] }], glow: [{ rect: [206, 26, 114, 66, 4] }],
+    { key: 'memory', group: 'gpu.memory', n: 1, title: 'Video memory', anchor: [181, 48], hit: [{ rect: [146, 22, 72, 40] }], glow: [{ rect: [144, 21, 76, 44, 6] }],
       value: `${fmt(gib(g.memoryUsed))} / ${fmt(gib(g.memoryTotal), 0)} GiB`, detail: `${fmt(g.memoryClock, 0)} MHz memory clock`, metrics: [m('gpu.memory', 'VRAM used', formatValue(mem, '%')), m('gpu.memoryClock', 'Memory clock', formatValue(g.memoryClock, 'MHz'))] },
-    { key: 'core', group: 'gpu.core', n: 5, title: 'Core', anchor: [263, 132], hit: [{ rect: [214, 92, 98, 48] }], glow: [{ rect: [212, 92, 102, 48, 6] }],
+    { key: 'core', group: 'gpu.core', n: 5, title: 'Core', anchor: GPU_FANS[1], hit: [{ circle: [...GPU_FANS[1], 30] }], glow: [{ circle: [...GPU_FANS[1], 30] }],
       value: `${fmt(g.temperature, 0)}°C · ${fmt(g.utilization, 0)}% load`, detail: `${fmt(g.coreClock, 0)} MHz core clock`,
       metrics: [m('gpu.temperature', 'Temperature', formatValue(g.temperature, '°C')), m('gpu.utilization', 'Load', formatValue(g.utilization, '%')), m('gpu.coreClock', 'Core clock', formatValue(g.coreClock, 'MHz'))] },
-    { key: 'video', group: 'gpu.video', n: 6, title: 'Video engines', anchor: [304, 190], hit: [{ rect: [206, 142, 114, 62] }], glow: [{ rect: [206, 140, 114, 64, 4] }],
+    { key: 'video', group: 'gpu.video', n: 6, title: 'Video engines', anchor: [339, 170], hit: [{ rect: [300, 152, 78, 38] }], glow: [{ rect: [299, 151, 80, 39, 6] }],
       value: `${fmt(g.encoder, 0)}% enc · ${fmt(g.decoder, 0)}% dec`, detail: 'NVENC / NVDEC utilization', metrics: [m('gpu.encoder', 'Encoder', formatValue(g.encoder, '%')), m('gpu.decoder', 'Decoder', formatValue(g.decoder, '%'))] },
-    { key: 'state', group: 'gpu.state', n: 3, title: 'State & link', anchor: [11, 172], hit: [{ rect: [0, 8, 24, 216] }, { rect: [66, 206, 198, 18] }], glow: [{ rect: [2, 10, 19, 212, 4] }, { rect: [68, 209, 194, 14, 3] }],
+    { key: 'state', group: 'gpu.state', n: 3, title: 'State & link', anchor: [13, 170], hit: [{ rect: [2, 10, 22, 214] }, { rect: [98, 192, 142, 28] }], glow: [{ rect: [6, 11, 14, 212, 4] }, { rect: [99, 202, 140, 17, 3] }],
       value: `${g.pstate || '—'} · ${isNumber(g.pcieGen) ? `PCIe Gen ${fmt(g.pcieGen, 0)} ×${fmt(g.pcieWidth, 0)}` : 'link not reported'}`, detail: throttleText(g.throttle),
       metrics: [m('gpu.coreClock', 'Core clock', formatValue(g.coreClock, 'MHz')), m('gpu.memoryClock', 'Memory clock', formatValue(g.memoryClock, 'MHz'))] },
-    { key: 'power', group: 'gpu.power', n: 4, title: 'Board power', anchor: [316, 13], hit: [{ rect: [290, 2, 52, 22] }], glow: [{ rect: [294, 5, 44, 18, 4] }, { rect: [172, 15, 182, 7, 3] }],
+    { key: 'power', group: 'gpu.power', n: 4, title: 'Board power', anchor: [455, 11], hit: [{ rect: [392, 0, 84, 22] }], glow: [{ rect: [393, 3, 82, 16, 4] }],
       value: `${fmt(g.powerDraw)} W of ${fmt(g.powerLimit, 0)} W`, detail: isNumber(g.powerLimit) && g.powerLimit > 0 ? `${fmt(g.powerDraw / g.powerLimit * 100, 0)}% of the power limit` : null, metrics: [m('gpu.power', 'Board power', formatValue(g.powerDraw, 'W'))] },
   ];
 }
@@ -332,42 +314,38 @@ function GpuStage({ c, series, animate, openMetric, openGroup }) {
 }
 
 /* ---------- CPU ---------- */
-const CPU_BOX = [360, 300];
-const CAPS = [[24, 58, 16, 52], [24, 194, 16, 52], [320, 58, 16, 52], [320, 194, 16, 52]];
+const CPU_BOX = [340, 340], DIES = [[34, 62], [177, 62]];   // core dies are 129 × 83, the I/O die 149 × 108 at [95.5, 176]
+const CAPS = [[56, 17, 88, 39], [198, 17, 88, 39], [22, 172, 64, 113], [254, 172, 64, 113], [60, 295, 76, 27], [205, 295, 76, 27]];
 function coreSlots(threads, ccd) {
   const cores = [...new Set(threads.filter(t => t.ccd === ccd).map(t => t.core))].sort((a, b) => a - b);
   return cores.map(core => ({ core, threads: threads.filter(t => t.ccd === ccd && t.core === core).sort((a, b) => a.cpu - b.cpu) }));
 }
-function Ccd({ x, y, slots, label }) {
-  const total = Math.max(8, slots.length), rows = Math.ceil(total / 2), h = (128 - 12 - (rows - 1) * 4) / rows;
-  const slot = i => ({ sx: x + (i % 2 ? 84 : 6), sy: y + 6 + Math.floor(i / 2) * (h + 4) });
+function Ccd({ x, y, slots, label }) {   // one cell per thread, laid over the core it runs on
+  const total = Math.max(8, slots.length), rows = Math.ceil(total / 2), h = (67.8 - (rows - 1) * 1.2) / rows;
   return <g>
-    <rect x={x} y={y} width="120" height="128" rx="6" className="cpu-die" />
-    <rect x={x + 40} y={y + 6} width="40" height="116" rx="3" className="cpu-cache" />
-    <text x={x + 60} y={y + 66} textAnchor="middle" className="cpu-die-text">L3</text>
+    <text x={x + 64.5} y={y + 62} textAnchor="middle" className="cpu-die-text">L3</text>
     {Array.from({ length: total }, (_, i) => {
-      const { sx, sy } = slot(i), core = slots[i];
-      if (!core) return <rect key={i} x={sx} y={sy} width="30" height={h} rx="2.5" className="cpu-core-off"><title>Inactive core position</title></rect>;
-      const w = (30 - (core.threads.length - 1)) / core.threads.length;
+      const sx = x + (i % 2 ? 92 : 3), sy = y + 2.7 + Math.floor(i / 2) * (h + 1.2), core = slots[i];
+      if (!core) return <rect key={i} x={sx} y={sy} width="34" height={h} rx="1.5" className="cpu-core-off"><title>Inactive core position</title></rect>;
+      const w = (34 - (core.threads.length - 1)) / core.threads.length;
       return <g key={i}><title>{`${label} · core ${core.core} · ${core.threads.map(t => `CPU ${t.cpu} ${isNumber(t.load) ? `${fmt(t.load, 0)}%` : 'measuring'}`).join(' · ')}${isNumber(core.threads[0]?.mhz) ? ` · ${fmt(core.threads[0].mhz, 0)} MHz` : ''}`}</title>
-        {core.threads.map((t, j) => <rect key={t.cpu} x={sx + j * (w + 1)} y={sy} width={w} height={h} rx="2.5" className="cpu-thread" style={{ fill: heat(t.load) }} />)}</g>;
+        {core.threads.map((t, j) => <rect key={t.cpu} x={sx + j * (w + 1)} y={sy} width={w} height={h} rx="1.5" className="cpu-thread" style={{ fill: heat(t.load) }} />)}</g>;
     })}
   </g>;
 }
 function CpuArt({ cpu, board, artRef, overlay }) {
   const threads = cpu?.threads || [], ccds = [...new Set(threads.map(t => t.ccd))].filter(isNumber).sort((a, b) => a - b);
   const util = cpu?.utilization ?? 0, glow = tempColor(board?.tctl);
-  return <svg ref={artRef} className="cpu-art" viewBox={`0 0 ${CPU_BOX[0]} ${CPU_BOX[1]}`} role="group" aria-label={`Diagram of the ${shortCpu(cpu?.model)} package with per-thread load. Parts are buttons.`}>
-    <defs><filter id="cpu-blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="18" /></filter>
-      <pattern id="cpu-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="#4a4e58" strokeWidth="1.4" /></pattern></defs>
-    <rect x="40" y="34" width="280" height="240" rx="30" filter="url(#cpu-blur)" className="art-glow" style={{ fill: glow, opacity: 0.08 + clamp(util, 0, 100) / 100 * 0.5 }} />
-    <rect x="20" y="14" width="320" height="272" rx="12" className="cpu-substrate" />
-    {CAPS.map(([cx, cy]) => Array.from({ length: 8 }, (_, i) => <rect key={`${cx}-${cy}-${i}`} x={cx + 2} y={cy + 2 + i * 6} width="12" height="3.6" rx="1" className="cpu-cap" />))}
-    {[0, 1].map(i => <Ccd key={i} x={i ? 188 : 52} y={36} slots={ccds[i] !== undefined ? coreSlots(threads, ccds[i]) : []} label={`CCD ${i + 1}`} />)}
-    <text x="112" y="183" textAnchor="middle" className="cpu-label">CCD 1</text><text x="248" y="183" textAnchor="middle" className="cpu-label">CCD 2</text>
-    <rect x="96" y="194" width="168" height="72" rx="6" className="cpu-iod" />
-    <text x="180" y="226" textAnchor="middle" className="cpu-die-text strong">I/O DIE</text>
-    <text x="180" y="242" textAnchor="middle" className="cpu-die-text">DDR5 · PCIE · IGPU</text>
+  return <svg ref={artRef} className="cpu-art" viewBox={`0 0 ${CPU_BOX[0]} ${CPU_BOX[1]}`} role="group" aria-label={`Diagram of the ${shortCpu(cpu?.model)} without its lid, with per-thread load. Parts are buttons.`}>
+    <defs><filter id="cpu-blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="18" /></filter><filter id="cpu-ground" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="5" /></filter>
+      <pattern id="cpu-hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="#25282f" /><line x1="0" y1="0" x2="0" y2="4" stroke="#4a4e58" strokeWidth="1.2" /></pattern></defs>
+    <rect x="14" y="20" width="312" height="312" rx="6" filter="url(#cpu-ground)" className="art-shadow" />
+    <rect x="16" y="16" width="308" height="308" rx="24" filter="url(#cpu-blur)" className="art-glow" style={{ fill: glow, opacity: 0.08 + clamp(util, 0, 100) / 100 * 0.6 }} />
+    <image href={cpuPackage} width={CPU_BOX[0]} height={CPU_BOX[1]} />
+    {DIES.map(([x, y], i) => <Ccd key={i} x={x} y={y} slots={ccds[i] !== undefined ? coreSlots(threads, ccds[i]) : []} label={`CCD ${i + 1}`} />)}
+    {DIES.map(([x], i) => <text key={i} x={x + 64.5} y="163" textAnchor="middle" className="cpu-label">CCD {i + 1}</text>)}
+    <text x="170" y="229" textAnchor="middle" className="cpu-die-text strong">I/O DIE</text>
+    <text x="170" y="243" textAnchor="middle" className="cpu-die-text">DDR5 · PCIE · IGPU</text>
     {overlay}
   </svg>;
 }
@@ -378,18 +356,18 @@ function CpuStage({ c, series, thermalLimit, openMetric, openGroup }) {
   const ccd = i => { const list = threads.filter(t => t.ccd === ccdIds[i]), loads = list.map(t => t.load).filter(isNumber), mhz = list.map(t => t.mhz).filter(isNumber); return { id: b.ccds?.[i]?.id ?? i + 1, cores: new Set(list.map(t => t.core)).size, load: loads.length ? loads.reduce((a, v) => a + v, 0) / loads.length : null, mhz: mhz.length ? mhz.reduce((a, v) => a + v, 0) / mhz.length : null, temperature: b.ccds?.[i]?.temperature ?? null }; };
   const temps = b.temperatures || [], byName = Object.fromEntries(temps.map(t => [t.name, t])), vrm = byName['VRM MOS'] || temps[0];
   const go = openMetric, m = (id, label, value) => ({ id, label, value });
-  const ccdSpot = (i, key, n, x) => { const d = ccd(i); return { key, group: `cpu.ccd.${d.id}`, n, title: `CCD ${i + 1}`, anchor: [x + 60, 104], hit: [{ rect: [x, 36, 120, 128] }], glow: [{ rect: [x - 2, 34, 124, 132, 8] }],
+  const ccdSpot = (i, key, n, x) => { const d = ccd(i); return { key, group: `cpu.ccd.${d.id}`, n, title: `CCD ${i + 1}`, anchor: [x + 64.5, 104], hit: [{ rect: [x, 62, 129, 83] }], glow: [{ rect: [x - 4, 58, 137, 91, 6] }],
     value: `${fmt(d.temperature)}°C`, detail: `${d.cores || '—'} cores · ${isNumber(d.load) ? `${fmt(d.load, 0)}% avg load` : 'measuring load'}`, metrics: [m(`cpu.ccd.${d.id}`, `CCD ${i + 1} temperature`, formatValue(d.temperature, '°C'))] }; };
   const spots = [
-    { key: 'package', group: 'cpu.package', n: 2, title: 'Package · Tctl', anchor: [180, 181], hit: [{ rect: [20, 14, 320, 272, 12] }], glow: [{ rect: [20, 14, 320, 272, 12] }],
+    { key: 'package', group: 'cpu.package', n: 2, title: 'Package · Tctl', anchor: [170, 160], hit: [{ rect: [10, 10, 320, 320, 4] }], glow: [{ rect: [10, 10, 320, 320, 4] }],
       value: `${fmt(b.tctl)}°C`, detail: [thermalLimit ? `${thermalLimit}°C rated limit` : null, isNumber(cpu.power) ? `${fmt(cpu.power, 0)} W package` : null].filter(Boolean).join(' · '),
       metrics: [m('cpu.tctl', 'Tctl', formatValue(b.tctl, '°C')), m('cpu.power', 'Package power', formatValue(cpu.power, 'W'))] },
-    ccdSpot(0, 'ccd0', 1, 52), ccdSpot(1, 'ccd1', 5, 188),
-    { key: 'clocks', group: 'cpu.clocks', n: 3, title: 'Clocks', anchor: [120, 228], hit: [{ rect: [96, 194, 168, 72] }], glow: [{ rect: [94, 192, 172, 76, 8] }],
+    ccdSpot(0, 'ccd0', 1, DIES[0][0]), ccdSpot(1, 'ccd1', 5, DIES[1][0]),
+    { key: 'clocks', group: 'cpu.clocks', n: 3, title: 'Clocks', anchor: [112, 268], hit: [{ rect: [95, 176, 150, 108] }], glow: [{ rect: [91, 172, 158, 116, 6] }],
       value: `${fmt(cpu.clockAverage, 0)} MHz avg`, detail: `Peak thread ${fmt(cpu.clockMax, 0)} MHz`, metrics: [m('cpu.clock', 'Average clock', formatValue(cpu.clockAverage, 'MHz'))] },
-    { key: 'load', group: 'cpu.utilization', n: 4, title: 'Utilization', anchor: [296, 60], hit: [], glow: [{ rect: [50, 34, 124, 132, 8] }, { rect: [186, 34, 124, 132, 8] }],
+    { key: 'load', group: 'cpu.utilization', n: 4, title: 'Utilization', anchor: [294, 72], hit: [], glow: DIES.map(([x, y]) => ({ rect: [x - 4, y - 4, 137, 91, 6] })),
       value: `${fmt(cpu.utilization, 0)}%`, detail: cpu.load ? `Load average ${cpu.load.map(v => fmt(v, 2)).join(' · ')}` : null, metrics: [m('cpu.utilization', 'Utilization', formatValue(cpu.utilization, '%'))] },
-    { key: 'board', group: 'cpu.board', n: 6, title: 'Board', anchor: [334, 278], hit: [], glow: CAPS.map(([x, y, w, h]) => ({ rect: [x, y, w, h, 3] })),
+    { key: 'board', group: 'cpu.board', n: 6, title: 'Board', anchor: [286, 228], hit: [], glow: CAPS.map(([x, y, w, h]) => ({ rect: [x, y, w, h, 3] })),
       value: vrm ? `${fmt(vrm.value)}°C ${vrm.name === 'VRM MOS' ? 'VRM' : vrm.name}` : 'Not reported', detail: b.name || 'Motherboard sensors',
       metrics: temps.map(t => m(`board.temp.${t.id}`, t.name, formatValue(t.value, '°C'))) },
   ];

@@ -57,35 +57,23 @@
 
 .gpu-art, .cpu-art { display: block; width: 100%; height: auto; margin: 0 auto; overflow: visible; }
 .gpu-art { max-width: 640px; }
-.cpu-art { max-width: 380px; }
+.cpu-art { max-width: 370px; }
 .rotor { transform-box: fill-box; transform-origin: center; will-change: transform; }
-.art-shadow { fill: #000; opacity: .45; }
+.art-shadow { fill: #000; opacity: .4; }
 .art-glow { transition: fill 1.2s ease, opacity 1.2s ease; }
-.gpu-outline { stroke: #b4b8c2; stroke-width: 1; }
-.gpu-vent { fill: #9ea3ae; }
-.gpu-fingers { fill: #d2b05c; }
 .gpu-notch { fill: var(--surface); }
-.gpu-connector { fill: #2a2c32; }
+.gpu-connector { fill: #3a3d45; }
 .gpu-pin { fill: #c9a44a; }
-.gpu-x { fill: #41454f; opacity: .6; }
 .gpu-lightbar { stroke-width: 2.6; stroke-linecap: round; transition: stroke 1.2s ease, opacity 1.2s ease; }
-.gpu-brand { font: 600 15px var(--mono); letter-spacing: 3px; fill: #eef0f4; }
-.gpu-brand-small { font: 500 7px var(--mono); letter-spacing: 3px; fill: #9ea3ae; }
-.gpu-fan-ring { fill: none; stroke: #d3d6dc; stroke-width: 3; }
-.gpu-fan-grille { fill: none; stroke: #ffffff12; stroke-width: 1; }
-.gpu-blade { fill: #30333b; stroke: #50545f; stroke-width: .6; }
+.gpu-brand { font: 600 8.5px var(--mono); letter-spacing: 1.4px; fill: #30333b; }
+.gpu-fan-ring { fill: none; stroke: #d3d6dc; stroke-width: 2.6; }
 .gpu-hub { fill: #1b1d22; stroke: #c7cad2; stroke-width: 1.5; }
 .gpu-hub-cap { fill: #d7dae0; }
-.cpu-substrate { fill: #eceef2; stroke: #d3d6dd; }
-.cpu-cap { fill: #c9bda3; }
-.cpu-die { fill: #25282f; }
-.cpu-cache { fill: #33363e; }
-.cpu-iod { fill: #2d3038; }
-.cpu-die-text { font: 500 7px var(--mono); letter-spacing: 1.5px; fill: #8d92a1; }
-.cpu-die-text.strong { font-size: 9px; fill: #c9ccd4; }
-.cpu-label { font: 500 8px var(--mono); letter-spacing: 1.5px; fill: var(--muted); }
+.cpu-die-text { font: 500 6.5px var(--mono); letter-spacing: 1.2px; fill: #b3b8c6; paint-order: stroke; stroke: #25282f; stroke-width: 2.4px; stroke-linejoin: round; }
+.cpu-die-text.strong { font-size: 9.5px; fill: #e0e3ea; }
+.cpu-label { font: 500 8px var(--mono); letter-spacing: 1.5px; fill: #6b7080; }
 .cpu-thread { transition: fill .9s ease; }
-.cpu-core-off { fill: url(#cpu-hatch); stroke: #3a3d45; stroke-width: .8; }
+.cpu-core-off { fill: url(#cpu-hatch); stroke: #4a4e58; stroke-width: .5; }
 
 .gpu-processes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; font-size: 11px; }
 .gpu-processes .eyebrow, .board-fans .eyebrow { display: inline-flex; align-items: center; gap: 6px; margin-right: 4px; }
@@ -143,8 +131,7 @@
 .sparkline.stretch { width: 100%; }
 
 /* Fan motion blur: opacity-only layers inside one rotating group */
-.fan-ghost, .fan-disc { opacity: 0; }
-.fan-ghost .gpu-blade { stroke: none; }
+.fan-disc { opacity: 0; }
 
 /* Interactive parts */
 .metric-link { display: inline; padding: 0; margin: 0; font: inherit; color: inherit; text-align: inherit; border-radius: 5px; transition: color .15s, background .15s; }
