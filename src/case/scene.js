@@ -9,10 +9,10 @@ import { buildModel } from './model.js';
 import * as T from './textures.js';
 import lightUrl from './light.bin?url';
 
-const model = buildModel(scene); export const fans = model.fans; useFans(fans);
+const model = await buildModel(scene); export const fans = model.fans; useFans(fans);
 const parked = [0.4, 2.97, -1.75];   // where the card's fans came to rest in the owner's photo
 fans.forEach(f => { f.phase = f.group === 'gpu' ? parked[f.idx - fans.findIndex(q => q.group === 'gpu')] : f.idx * 1.7; f.sel.material.color.set(GROUPS[f.group].color); });
-fetch(lightUrl).then(r => r.arrayBuffer()).then(b => { setLight(new Uint8Array(b)); recapture(); });
+export const lightReady = fetch(lightUrl).then(r => r.arrayBuffer()).then(b => { setLight(new Uint8Array(b)); recapture(); }).catch(() => {});   // without it the case is only dimmer
 
 /* one key light, one shadow map: everything solid casts and receives, glass and glows stay out */
 scene.traverse(o => { if (!o.isMesh || o.userData.fx || !o.material.isMeshStandardMaterial || o.material.userData.glass) return; o.receiveShadow = true; o.castShadow = !o.material.transparent && o.name !== 'desk'; });

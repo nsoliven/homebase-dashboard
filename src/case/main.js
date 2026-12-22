@@ -1,8 +1,8 @@
 /* Homebase case view: a 3D model of prox's Tower 500 with fan curves and airflow. */
 import { select } from './panel.js';
-import { canvas, render, resize } from './stage.js';
+import { canvas, render, resize, firstLight, warmUp } from './stage.js';
 import { resetAir, setAir, setTint, stepAir } from './air.js';
-import { animate, paintRgb, rgb, setHeat, setPanels, showCpuTemp } from './scene.js';
+import { animate, lightReady, paintRgb, rgb, setHeat, setPanels, showCpuTemp } from './scene.js';
 import { hover, moveCamera, placeLabels, setLabels, whenReadings } from './view.js';
 
 /* inside the overview panel: report the page height to the dashboard and take the window height from it */
@@ -27,8 +27,11 @@ swatches.querySelectorAll('button').forEach(b => { b.onclick = () => setColor(b.
 
 resetAir(); air('both'); power('on'); select('rad', true); whenReadings(showCpuTemp);
 new ResizeObserver(resize).observe(canvas); resize();
+// nothing is drawn while the case is scrolled out of view, in the dashboard or on its own page
+let onScreen = true; new IntersectionObserver(e => { onScreen = e.at(-1).isIntersecting; }).observe(canvas);
+await Promise.all([warmUp(), lightReady]); await firstLight();
 let last = performance.now();
 requestAnimationFrame(function frame(now) {
-  const ms = now - last, dt = Math.min(0.05, ms / 1000); last = now;
+  const ms = now - last, dt = Math.min(0.05, ms / 1000); last = now; if (!onScreen) return requestAnimationFrame(frame);
   moveCamera(now, dt); animate(now / 1000, dt, hover); stepAir(dt); render(ms); placeLabels(); requestAnimationFrame(frame);
 });
