@@ -20,6 +20,7 @@ export const small = matchMedia('(max-width: 640px)').matches;
 export const canvas = document.getElementById('view');
 export const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
+renderer.info.autoReset = false;   // the readout counts a whole frame, not its last pass
 renderer.toneMapping = THREE.NeutralToneMapping;   // keeps a saturated LED colour saturated as it gets brighter
 export const scene = new THREE.Scene();
 export const cam = new THREE.PerspectiveCamera(34, 1, 0.25, 70);
@@ -38,7 +39,7 @@ key.castShadow = true; { const c = key.shadow.camera; c.left = -4.6; c.right = 4
 const rim = new THREE.DirectionalLight(0xf6f7fa, 0.5); rim.position.set(-8, 5, -7); scene.add(rim);
 
 /* what the inside of the case reflects: a capture of the case itself, retaken when the lighting changes */
-const cubeRT = new THREE.WebGLCubeRenderTarget(small ? 128 : 256, { type: THREE.HalfFloatType, generateMipmaps: false }), cubeCam = new THREE.CubeCamera(0.05, 30, cubeRT); cubeCam.position.set(0.15, 3.1, 0.95); scene.add(cubeCam);
+const cubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: false }), cubeCam = new THREE.CubeCamera(0.05, 30, cubeRT); cubeCam.position.set(0.15, 3.1, 0.95); scene.add(cubeCam);
 let rgbNow = false, glassMats = null, inside = null, insideMats = null, captureAt = 0;
 function capture() {
   insideMats ??= (() => { const s = new Set(); scene.traverse(o => o.isMesh && [].concat(o.material).forEach(m => m.userData?.zone === 'in' && s.add(m))); return [...s]; })();
@@ -59,7 +60,8 @@ const gtao = new GTAOPass(scene, cam, 2, 2); gtao.updateGtaoMaterial({ radius: 0
 // contact shadows only darken reflected light: a glowing LED or a lit slot is left alone
 const shade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, tAO: { value: null }, uOn: { value: 1 } }, vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
   fragmentShader: 'uniform sampler2D tDiffuse,tAO;uniform float uOn;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);float lit=smoothstep(0.55,1.7,max(c.r,max(c.g,c.b)));gl_FragColor=vec4(c.rgb*mix(1.0,texture2D(tAO,vUv).r,0.85*uOn*(1.0-lit)),c.a);}' }); composer.addPass(shade);
-{ const draw = gtao.render.bind(gtao); let list = null;   // blind to glass, air and glows
+{ const size = gtao.setSize.bind(gtao), draw = gtao.render.bind(gtao); let list = null;   // one sample per CSS pixel is plenty for soft shadows; blind to glass, air and glows
+  gtao.setSize = (w, h) => { const k = Math.max(1, renderer.getPixelRatio()); size(Math.ceil(w / k), Math.ceil(h / k)); };
   gtao.render = (...a) => { list ??= (() => { const l = []; scene.traverse(o => { if (o.userData.fx || o.material?.userData?.glass || o.isSprite || o.userData.print) l.push(o); }); return l; })(); const on = list.filter(o => o.visible); on.forEach(o => { o.visible = false; }); draw(...a); shade.uniforms.tAO.value = gtao.pdRenderTarget.texture; on.forEach(o => { o.visible = true; }); }; }
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.5, 0.92); { // the stock filter picks highlights by luminance, which counts blue at 7%: blue LEDs would never bloom. Go by the brightest channel.
   const m = bloom.materialHighPassFilter, src = m.fragmentShader; m.fragmentShader = src.replace(/float v = [^;]+;/, 'float v = max( texel.r, max( texel.g, texel.b ) );'); if (m.fragmentShader === src) console.warn('bloom filter not patched'); }
@@ -88,7 +90,16 @@ function adapt(ms) {
   else if (avg < 17.5 && ++calm > 8 && !gtao.enabled) { gtao.enabled = true; calm = -40; }
 }
 if (small) gtao.enabled = false;
-export function render(ms) { if (captureAt && performance.now() >= captureAt) { captureAt = 0; capture(); }
+export function render(ms) { renderer.info.reset(); if (captureAt && performance.now() >= captureAt) { captureAt = 0; capture(); }
   bloom.strength = rgbNow ? 0.11 + 0.25 * THREE.MathUtils.smoothstep(cam.position.distanceTo(look), 3, 12) : 0.05;   // glow from across the room, detail up close
   shade.uniforms.uOn.value = gtao.enabled ? 1 : 0; composer.render(); adapt(ms); }
 export const quality = () => ({ dpr, ao: gtao.enabled, frameMs: +avg.toFixed(1), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles });
+/* Get ready without freezing the page: shaders compile off the main thread, then textures, reflections and the effect
+   passes each get a turn of their own instead of all landing in the first frame. */
+const breathe = () => new Promise(r => setTimeout(r));
+export async function warmUp() {
+  renderer.setRenderTarget(rt); const compiled = renderer.compileAsync(scene, cam); renderer.setRenderTarget(null); await compiled;
+  const maps = new Set(); scene.traverse(o => [].concat(o.material || []).forEach(m => ['map', 'bumpMap', 'emissiveMap'].forEach(k => m[k] && maps.add(m[k]))));
+  for (const t of maps) { renderer.initTexture(t); await breathe(); }
+}
+export async function firstLight() { captureAt = 0; capture(); await breathe(); composer.render(); await breathe(); }

@@ -31,25 +31,21 @@ setLight(emptyLight());
 
 // encoded texel: x = sqrt(mean light / range), yzw = direction / 3.2 + 0.5
 const PARS = /* glsl */`
-uniform sampler3D lvRgbT, lvSkyT; uniform sampler2D lvDeskT; uniform vec3 lvMin, lvSize, lvColor, lvAmbient; varying vec3 vLvPos;
+uniform sampler3D lvRgbT, lvSkyT; uniform sampler2D lvDeskT; uniform vec3 lvMin, lvSize, lvColor, lvAmbient; uniform float lvBias, lvTrans, lvGrain; varying vec3 vLvPos;
 float lvRead(sampler3D t, vec3 p, vec3 n, float range){
   vec3 u=(p-lvMin)/lvSize; vec4 s=texture(t,clamp(u,0.0,1.0)); vec3 d=(s.yzw-0.5)*3.2;
   return s.x*s.x*range*max(0.0,1.0+dot(d,n));
 }
-#ifdef LV_GRAIN
 float lvHash(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float lvNoise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
   return mix(mix(mix(lvHash(i),lvHash(i+vec3(1,0,0)),f.x),mix(lvHash(i+vec3(0,1,0)),lvHash(i+vec3(1,1,0)),f.x),f.y),mix(mix(lvHash(i+vec3(0,0,1)),lvHash(i+vec3(1,0,1)),f.x),mix(lvHash(i+vec3(0,1,1)),lvHash(i+vec3(1,1,1)),f.x),f.y),f.z);}
-#endif
 #ifdef LV_GLOW
 varying float vGlow; uniform float uGlow;
 #endif
 `;
 const GRAIN = /* glsl */`
-#ifdef LV_GRAIN
-{ vec3 q=vLvPos*float(LV_GRAIN); float fade=1.0-smoothstep(0.35,1.2,length(fwidth(q)));
+if(lvGrain>0.0){ vec3 q=vLvPos*lvGrain; float fade=1.0-smoothstep(0.35,1.2,length(fwidth(q)));
   if(fade>0.01){ vec3 g=vec3(lvNoise(q),lvNoise(q+17.3),lvNoise(q+41.7))-0.5; normal=normalize(normal+g*0.04*fade); } }
-#endif
 `;
 const APPLY = /* glsl */`
 {
@@ -58,12 +54,10 @@ const APPLY = /* glsl */`
     vec2 du=(vLvPos.xz-vec2(${DESK.min.map(v => v.toFixed(2))}))/vec2(${DESK.size.map(v => v.toFixed(2))}); vec2 ds=texture(lvDeskT,du).rg; ds*=ds;
     float lvSky=ds.g*${RANGE.sky.toFixed(1)}, lvRgb=ds.r*${(RANGE.rgb * 12).toFixed(1)}; float lvSpec=lvSky;
   #else
-    vec3 lp=vLvPos+lvN*float(LV_BIAS);
+    vec3 lp=vLvPos+lvN*lvBias;
     float lvSky=lvRead(lvSkyT,lp,lvN,${RANGE.sky.toFixed(1)}), lvRgb=lvRead(lvRgbT,lp,lvN,${RANGE.rgb.toFixed(1)});
     float lvSpec=clamp(lvRead(lvSkyT,lp,lvR,${RANGE.sky.toFixed(1)})*1.3,0.0,1.0);
-    #ifdef LV_TRANS
-      lvRgb+=float(LV_TRANS)*lvRead(lvRgbT,vLvPos-lvN*0.16,-lvN,${RANGE.rgb.toFixed(1)});
-    #endif
+    if(lvTrans>0.0) lvRgb+=lvTrans*lvRead(lvRgbT,vLvPos-lvN*0.16,-lvN,${RANGE.rgb.toFixed(1)});
   #endif
   #ifdef LV_GLOW
     lvRgb*=0.28;   // parts that hold LEDs are lit from within; their own glow would otherwise flatten them
@@ -105,12 +99,10 @@ function patch(shader) {
 export function lit({ zone = 'in', bias = zone === 'in' ? 0.09 : 0.17, trans = 0, grain = 0, glow = 0, bake, ...params }) {
   const physical = 'clearcoat' in params || 'sheen' in params || 'anisotropy' in params;
   const m = new (physical ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)(params);
-  m.defines = { ...m.defines, LV_BIAS: bias.toFixed(3) };
+  m.defines = { ...m.defines }; m.userData.uniforms = { lvBias: { value: bias }, lvTrans: { value: trans }, lvGrain: { value: grain } };   // uniforms, not defines: every define is another shader to compile
   if (zone === 'in') m.defines.LV_IN = 1;
   if (zone === 'desk') m.defines.LV_DESK = 1;
-  if (trans) m.defines.LV_TRANS = trans.toFixed(3);
-  if (grain) m.defines.LV_GRAIN = grain.toFixed(1);
-  if (glow) { m.defines.LV_GLOW = 1; m.userData.uniforms = { uGlow: { value: glow } }; }
+  if (glow) { m.defines.LV_GLOW = 1; m.userData.uniforms.uGlow = { value: glow }; }
   m.userData.zone = zone; m.userData.bake = bake || {};
   m.onBeforeCompile = patch;
   return m;

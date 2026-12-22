@@ -14,7 +14,7 @@ const { GRID, DESK, RANGE } = await import('../src/case/light-volume.js');
 const { DESK_Y } = await import('../src/case/layout.js');
 const { glowAt } = await import('../src/case/parts/fan.js');
 
-const scene = new THREE.Scene(); buildModel(scene); scene.updateMatrixWorld(true);
+const scene = new THREE.Scene(); await buildModel(scene); scene.updateMatrixWorld(true);
 const geos = [], surf = [], owner = [];   // surf: [albedo, emission] per merged piece; discs shine from both faces
 const discs = new Set();
 const push = (g, m, albedo, emit) => { const o = new THREE.BufferGeometry(); o.setAttribute('position', g.attributes.position.clone()); if (g.index) o.setIndex(g.index.clone()); const p = o.index ? o.toNonIndexed() : o; p.applyMatrix4(m); geos.push(p); const id = surf.push([albedo, emit]) - 1, n = p.attributes.position.count / 3; for (let i = 0; i < n; i++) owner.push(id); };
