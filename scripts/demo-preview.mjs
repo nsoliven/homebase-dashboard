@@ -105,7 +105,7 @@ function history(range) {
   }));
   return {points,statistics};
 }
-const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.woff2':'font/woff2'};
+const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.woff2':'font/woff2','.webp':'image/webp'};
 http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://127.0.0.1');
   let data;

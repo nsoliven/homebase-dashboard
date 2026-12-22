@@ -7,7 +7,7 @@ import { Batch, V, arc, circle, extrude, instances, matrix, screwGeo, trace, tub
 import { lit } from '../light-volume.js';
 import * as T from '../textures.js';
 
-export function buildGpu(M, scene) {
+export function buildGpu(M, scene, { cables = true } = {}) {
   const g = new THREE.Group(), b = new Batch(); g.name = 'gpu'; g.position.set(GPU.x, GPU.y, BZ); scene.add(g);
   const l = GPU.len / 2, Hc = GPU.h, X = [0, -1, 0];
   const FACE = trace({ origin: [-0.385, l, Hc], o: [122, 45], k: 628, X, Y: [0, 0, 1] }), EDGE = trace({ origin: [0.075, l, Hc], o: [98, 690], k: 478, X, Y: [1, 0, 0] }), BACK = trace({ origin: [0.052, l, Hc], o: [97, 650], k: 478, X, Y: [0, 0, -1] });
@@ -38,7 +38,7 @@ export function buildGpu(M, scene) {
   on(FACE, [[455, 47], [560, 48], [830, 200], [772, 232], [735, 215]], 0.026, 0.052, gloss, 0.010); on(FACE, [[650, 48], [752, 48], [880, 92], [838, 130]], 0.026, 0.040, brushed, 0.006); on(FACE, [[1168, 128], [1360, 163], [1296, 236], [1270, 205]], 0.026, 0.042, brushed, 0.007);
   on(FACE, [[690, 512], [775, 520], [838, 590], [710, 556]], 0.026, 0.040, brushed, 0.006); on(FACE, [[1210, 566], [1262, 500], [1385, 556], [1490, 612], [1470, 622]], 0.026, 0.046, gloss, 0.009); on(FACE, [[1540, 646], [1700, 632], [1800, 580], [1890, 640], [1862, 668]], 0.026, 0.042, brushed, 0.007); on(FACE, [[1040, 662], [1450, 640], [1500, 668], [1060, 670]], 0.026, 0.036, brushed, 0.004);
   // moulded sides, and the tail with its gloss badge
-  b.box(0.36, 0.03, 0.98, shroud, -0.24, -l + 0.03, 0.66); b.box(0.36, l * 2 - 0.1, 0.03, shroud, -0.26, 0, 0.19); b.box(0.075, 0.012, 0.62, gloss, -0.27, -l + 0.012, 0.5, 0.003);
+  b.box(0.33, 0.03, 0.98, shroud, -0.225, -l + 0.03, 0.66); b.box(0.33, l * 2 - 0.1, 0.03, shroud, -0.225, 0, 0.19); b.box(0.075, 0.012, 0.62, gloss, -0.27, -l + 0.012, 0.5, 0.003);
 
   // the edge that faces the front glass
   on(EDGE, [[98, 712], [120, 712], [150, 818], [700, 822], [870, 802], [1122, 768], [1126, 700], [1466, 696], [1448, 929], [98, 929]], -0.05, 0.0, shroud, 0.008);
@@ -72,11 +72,11 @@ export function buildGpu(M, scene) {
   const plug = (x, y, z, rz) => { b.box(0.24, 0.13, 0.1, M.rubber, x, y, z, 0.012, [0, 0, rz]); b.box(0.22, 0.1, 0.085, M.cable, x - Math.sin(rz) * -0.1, y - 0.1, z, 0.012, [0, 0, rz]); b.box(0.06, 0.09, 0.02, M.rubber, x, y, z + 0.056, 0.006, [0, 0, rz]); };
   const floor = FLOOR - GPU.y, hole = [FLOOR_CUT.x[0] - GPU.x, FLOOR_CUT.z - BZ];
   [[1198, 0.15, [-0.343, -1.52, 1.0], -0.25], [1328, 0.2, [-0.043, -1.575, 1.02], -0.12]].forEach(([u, w, [px, py, pz], tilt], c) => {
-    const p = EDGE.at(u, 727); b.box(0.12, w + 0.03, 0.08, M.rubber, p.x, p.y, Hc - 0.035); b.box(0.092, w - 0.01, 0.13, M.rubber, p.x, p.y, Hc + 0.06);
+    const p = EDGE.at(u, 727); b.box(0.12, w + 0.03, 0.08, M.rubber, p.x, p.y, Hc - 0.035); if (!cables) return; b.box(0.092, w - 0.01, 0.13, M.rubber, p.x, p.y, Hc + 0.06);
     strand([[[p.x, p.y, Hc + 0.12], [0, -1, 0]], [[p.x + 0.015, p.y - 0.02, Hc + 0.26], [0, -1, 0]], [[p.x - 0.03, p.y - 0.17, Hc + 0.36 - c * 0.05], [0.35, -0.85, 0.2]], [[(p.x + px) / 2, (p.y + py) / 2 - 0.04, Hc + 0.26 - c * 0.06], [0.75, -0.6, 0]], [[px + 0.03, py + 0.17, pz + 0.24], [0.95, -0.2, 0]], [[px, py + 0.05, pz], [1, tilt, 0]]], 8, 0.0115, 0.0245);
     plug(px, py, pz, tilt);
     strand([[[px, py - 0.13, pz], [1, tilt, 0]], [[px - 0.05, Math.max(py - 0.22, floor + 0.09), pz - 0.1], [0.9, 0, 0.4]], [[(px + hole[0]) / 2, floor + 0.07 + c * 0.03, (pz + hole[1]) / 2 + 0.06], [0.8, 0, 0.6]], [[hole[0] + 0.08 - c * 0.05, floor + 0.04 + c * 0.02, hole[1] + 0.09], [0.95, 0, 0.3]], [[hole[0] - 0.02 - c * 0.08, floor - 0.05, hole[1]], [1, 0, 0]], [[hole[0] - 0.05 - c * 0.08, floor - 0.26, hole[1] - 0.03], [1, 0, 0]]], 12, 0.0135, 0.0275);
   });
-  b.add(tube([[0.05, -1.25, Hc + 0.03], [0.1, -1.36, Hc + 0.08], [0.09, -1.5, Hc + 0.02], [0.04, -1.56, Hc - 0.06]], 0.0095, 24, 7), M.cable); b.box(0.045, 0.07, 0.03, M.rubber, 0.035, -1.6, Hc - 0.07, 0.006, [0.3, 0, 0.3]);
+  if (cables) { b.add(tube([[0.05, -1.25, Hc + 0.03], [0.1, -1.36, Hc + 0.08], [0.09, -1.5, Hc + 0.02], [0.04, -1.56, Hc - 0.06]], 0.0095, 24, 7), M.cable); b.box(0.045, 0.07, 0.03, M.rubber, 0.035, -1.6, Hc - 0.07, 0.006, [0.3, 0, 0.3]); }
   b.build(g, 'gpu'); return { root: g, logo, strip };
 }
