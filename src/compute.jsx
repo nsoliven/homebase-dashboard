@@ -6,7 +6,7 @@ import { useComputeLive, useNow } from './hooks.js';
 import { RefreshButton } from './refresh.jsx';
 import { BandChart, formatValue, useMetric } from './metrics.jsx';
 import { groupOf } from '../server/compute-groups.mjs';
-// Rendered from the 3D model by `npm run art:parts`; the coordinates below are where its parts land in these pictures.
+// Drawn from the 3D model by `npm run art:parts`; the coordinates below are where its parts land in these pictures.
 import gpuCard from './art/gpu-card.webp';
 import gpuFan from './art/gpu-fan.webp';
 import gpuFanMid from './art/gpu-fan-mid.webp';
@@ -246,30 +246,28 @@ function Stage({ className, box, spots, art, left, right, openGroup }) {
 }
 
 /* ---------- GPU ---------- */
-const GPU_BOX = [520, 236], GPU_FAN = 68, GPU_FANS = [[106, 124.1], [260, 124.1], [414.7, 124.1]];
+const GPU_BOX = [520, 236], GPU_FAN = 73, GPU_PLUGS = [[396, 26], [438, 34]], GPU_FANS = [[103.4, 106], [260, 106], [417.3, 106]];
 function GpuFan({ at: [cx, cy], src, rps, enabled }) {
-  const rotor = useRef(null), size = 145.4, box = { x: -size / 2, y: -size / 2, width: size, height: size };
+  const rotor = useRef(null), size = 148, box = { x: -size / 2, y: -size / 2, width: size, height: size };
   useSpin(rotor, rps, enabled);
-  return <g transform={`translate(${cx} ${cy}) scale(1 .97)`}>
-    <circle r={GPU_FAN + 2} className="gpu-well" />
+  return <g transform={`translate(${cx} ${cy})`}>
     <g ref={rotor} className="rotor"><image href={src} {...box} className="fan-crisp" /><image href={gpuFanBlur} {...box} className="fan-disc" /></g>
-    <circle r={GPU_FAN} fill="url(#gpu-sheen)" />
+    <circle r={GPU_FAN + 2} className="gpu-fan-ring" /><circle r="25" className="gpu-hub" /><circle r="7" className="gpu-hub-cap" />
   </g>;
 }
 function GpuArt({ gpu, artRef, animate, overlay }) {
   const util = gpu?.utilization ?? 0, load = clamp(util, 0, 100) / 100, glow = tempColor(gpu?.temperature), rps = isNumber(gpu?.fan) ? gpu.fan / 100 * MAX_RPS : 0;
-  return <svg ref={artRef} className="gpu-art" viewBox={`0 0 ${GPU_BOX[0]} ${GPU_BOX[1]}`} aria-label={`Picture of the ${shortGpu(gpu?.name)}; fans at ${fmt(gpu?.fan, 0)}%, ${fmt(util, 0)}% load. Parts are buttons.`} role="group">
+  return <svg ref={artRef} className="gpu-art" viewBox={`0 0 ${GPU_BOX[0]} ${GPU_BOX[1]}`} aria-label={`Diagram of the ${shortGpu(gpu?.name)}; fans at ${fmt(gpu?.fan, 0)}%, ${fmt(util, 0)}% load. Parts are buttons.`} role="group">
     <defs>
-      <linearGradient id="gpu-sheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".13" /><stop offset=".45" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity=".3" /></linearGradient>
       <filter id="gpu-blur" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="14" /></filter>
-      <filter id="gpu-ground" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="6" /></filter>
-      <filter id="gpu-led" x="-20%" y="-900%" width="140%" height="1900%"><feGaussianBlur stdDeviation="3.2" /></filter>
     </defs>
-    <ellipse cx="262" cy="214" rx="226" ry="9" filter="url(#gpu-ground)" className="art-shadow" />
-    <ellipse cx="262" cy="212" rx="214" ry="18" filter="url(#gpu-blur)" className="art-glow" style={{ fill: glow, opacity: 0.1 + load * 0.55 }} />
+    <ellipse cx="262" cy="222" rx="232" ry="14" className="art-shadow" />
+    <ellipse cx="262" cy="214" rx="214" ry="18" filter="url(#gpu-blur)" className="art-glow" style={{ fill: glow, opacity: 0.1 + load * 0.55 }} />
+    {GPU_PLUGS.map(([x, w]) => <g key={x}><rect x={x} y="6" width={w} height="14" rx="2.5" className="gpu-connector" />{Array.from({ length: Math.floor(w / 6) }, (_, i) => <rect key={i} x={x + 4 + i * 5.6} y="9" width="3" height="5" rx="1" className="gpu-pin" />)}</g>)}
     <image href={gpuCard} width={GPU_BOX[0]} height={GPU_BOX[1]} />
-    <path d="M288,35.4 H391" className="gpu-led-slot" />
-    <g className="gpu-lightbar" style={{ stroke: glow, opacity: 0.35 + load * 0.65 }}><path d="M289,35.4 H390" strokeWidth="7" filter="url(#gpu-led)" /><path d="M289,35.4 H390" strokeWidth="2.6" /><path d="M291,35.2 H388" strokeWidth=".9" stroke="#fff" opacity=".7" /></g>
+    <rect x="120" y="205" width="3" height="13" className="gpu-notch" />
+    <line x1="289" x2="390" y1="13.6" y2="13.6" className="gpu-lightbar" style={{ stroke: glow, opacity: 0.6 + load * 0.4 }} />
+    <text x="340" y="28.5" textAnchor="middle" className="gpu-brand">GEFORCE {(gpu?.name || 'RTX').match(/RTX\s*\d{4}\s*\w*/i)?.[0]?.toUpperCase() || 'GPU'}</text>
     {GPU_FANS.map((at, i) => <GpuFan key={i} at={at} src={i === 1 ? gpuFanMid : gpuFan} rps={i === 1 ? -rps : rps} enabled={animate} />)}
     {overlay}
   </svg>;
@@ -279,19 +277,19 @@ function gpuSpots(g) {
   const mem = g.memoryTotal > 0 ? g.memoryUsed / g.memoryTotal * 100 : null;
   const m = (id, label, value) => ({ id, label, value });
   return [
-    { key: 'cooling', group: 'gpu.cooling', n: 2, title: 'Cooling', anchor: GPU_FANS[0], hit: GPU_FANS.map(f => ({ circle: [...f, GPU_FAN + 4] })), glow: GPU_FANS.map(f => ({ circle: [...f, GPU_FAN + 5] })),
+    { key: 'cooling', group: 'gpu.cooling', n: 2, title: 'Cooling', anchor: GPU_FANS[0], hit: GPU_FANS.map(f => ({ circle: [...f, GPU_FAN + 4] })), glow: GPU_FANS.map(f => ({ circle: [...f, GPU_FAN + 4] })),
       value: `${fmt(g.fan, 0)}% fan`, detail: g.fan === 0 ? 'Zero-RPM mode · fans stopped' : 'Fan duty target from the driver', metrics: [m('gpu.fan', 'Fan duty', formatValue(g.fan, '%'))] },
-    { key: 'memory', group: 'gpu.memory', n: 1, title: 'Video memory', anchor: [182, 66], hit: [{ rect: [148, 42, 70, 36] }], glow: [{ rect: [146, 41, 74, 38, 6] }],
+    { key: 'memory', group: 'gpu.memory', n: 1, title: 'Video memory', anchor: [181, 48], hit: [{ rect: [146, 22, 72, 40] }], glow: [{ rect: [144, 21, 76, 44, 6] }],
       value: `${fmt(gib(g.memoryUsed))} / ${fmt(gib(g.memoryTotal), 0)} GiB`, detail: `${fmt(g.memoryClock, 0)} MHz memory clock`, metrics: [m('gpu.memory', 'VRAM used', formatValue(mem, '%')), m('gpu.memoryClock', 'Memory clock', formatValue(g.memoryClock, 'MHz'))] },
     { key: 'core', group: 'gpu.core', n: 5, title: 'Core', anchor: GPU_FANS[1], hit: [{ circle: [...GPU_FANS[1], 30] }], glow: [{ circle: [...GPU_FANS[1], 30] }],
       value: `${fmt(g.temperature, 0)}°C · ${fmt(g.utilization, 0)}% load`, detail: `${fmt(g.coreClock, 0)} MHz core clock`,
       metrics: [m('gpu.temperature', 'Temperature', formatValue(g.temperature, '°C')), m('gpu.utilization', 'Load', formatValue(g.utilization, '%')), m('gpu.coreClock', 'Core clock', formatValue(g.coreClock, 'MHz'))] },
-    { key: 'video', group: 'gpu.video', n: 6, title: 'Video engines', anchor: [338, 187], hit: [{ rect: [300, 171, 76, 32] }], glow: [{ rect: [298, 170, 80, 33, 6] }],
+    { key: 'video', group: 'gpu.video', n: 6, title: 'Video engines', anchor: [339, 170], hit: [{ rect: [300, 152, 78, 38] }], glow: [{ rect: [299, 151, 80, 39, 6] }],
       value: `${fmt(g.encoder, 0)}% enc · ${fmt(g.decoder, 0)}% dec`, detail: 'NVENC / NVDEC utilization', metrics: [m('gpu.encoder', 'Encoder', formatValue(g.encoder, '%')), m('gpu.decoder', 'Decoder', formatValue(g.decoder, '%'))] },
-    { key: 'state', group: 'gpu.state', n: 3, title: 'State & link', anchor: [19, 190], hit: [{ rect: [6, 20, 22, 212] }, { rect: [106, 194, 140, 18] }], glow: [{ rect: [8, 28, 21, 204, 4] }, { rect: [108, 195, 136, 14, 3] }],
+    { key: 'state', group: 'gpu.state', n: 3, title: 'State & link', anchor: [13, 170], hit: [{ rect: [2, 10, 22, 214] }, { rect: [98, 192, 142, 28] }], glow: [{ rect: [6, 11, 14, 212, 4] }, { rect: [99, 202, 140, 17, 3] }],
       value: `${g.pstate || '—'} · ${isNumber(g.pcieGen) ? `PCIe Gen ${fmt(g.pcieGen, 0)} ×${fmt(g.pcieWidth, 0)}` : 'link not reported'}`, detail: throttleText(g.throttle),
       metrics: [m('gpu.coreClock', 'Core clock', formatValue(g.coreClock, 'MHz')), m('gpu.memoryClock', 'Memory clock', formatValue(g.memoryClock, 'MHz'))] },
-    { key: 'power', group: 'gpu.power', n: 4, title: 'Board power', anchor: [433, 26], hit: [{ rect: [380, 16, 108, 22] }], glow: [{ rect: [380, 18, 107, 16, 4] }],
+    { key: 'power', group: 'gpu.power', n: 4, title: 'Board power', anchor: [455, 11], hit: [{ rect: [392, 0, 84, 22] }], glow: [{ rect: [393, 3, 82, 16, 4] }],
       value: `${fmt(g.powerDraw)} W of ${fmt(g.powerLimit, 0)} W`, detail: isNumber(g.powerLimit) && g.powerLimit > 0 ? `${fmt(g.powerDraw / g.powerLimit * 100, 0)}% of the power limit` : null, metrics: [m('gpu.power', 'Board power', formatValue(g.powerDraw, 'W'))] },
   ];
 }
@@ -338,9 +336,9 @@ function Ccd({ x, y, slots, label }) {   // one cell per thread, laid over the c
 function CpuArt({ cpu, board, artRef, overlay }) {
   const threads = cpu?.threads || [], ccds = [...new Set(threads.map(t => t.ccd))].filter(isNumber).sort((a, b) => a - b);
   const util = cpu?.utilization ?? 0, glow = tempColor(board?.tctl);
-  return <svg ref={artRef} className="cpu-art" viewBox={`0 0 ${CPU_BOX[0]} ${CPU_BOX[1]}`} role="group" aria-label={`Picture of the ${shortCpu(cpu?.model)} without its lid, with per-thread load. Parts are buttons.`}>
+  return <svg ref={artRef} className="cpu-art" viewBox={`0 0 ${CPU_BOX[0]} ${CPU_BOX[1]}`} role="group" aria-label={`Diagram of the ${shortCpu(cpu?.model)} without its lid, with per-thread load. Parts are buttons.`}>
     <defs><filter id="cpu-blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="18" /></filter><filter id="cpu-ground" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="5" /></filter>
-      <pattern id="cpu-hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="#10141f" /><line x1="0" y1="0" x2="0" y2="4" stroke="#5b6376" strokeWidth="1.2" /></pattern></defs>
+      <pattern id="cpu-hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="#25282f" /><line x1="0" y1="0" x2="0" y2="4" stroke="#4a4e58" strokeWidth="1.2" /></pattern></defs>
     <rect x="14" y="20" width="312" height="312" rx="6" filter="url(#cpu-ground)" className="art-shadow" />
     <rect x="16" y="16" width="308" height="308" rx="24" filter="url(#cpu-blur)" className="art-glow" style={{ fill: glow, opacity: 0.08 + clamp(util, 0, 100) / 100 * 0.6 }} />
     <image href={cpuPackage} width={CPU_BOX[0]} height={CPU_BOX[1]} />

@@ -51,7 +51,7 @@ The code is in `src/case/`: `layout.js` holds every position in decimetres, `par
 
 The RGB is one color, so its light is path-traced ahead of time without color and tinted live. `src/case/light.bin` stores how that light, and the room's, reaches every point in and around the case. **After changing a part's shape or position, run `npm run bake:case`** (10 to 30 minutes, or `RAYS=24` for a quick preview) and commit the new file. Colors, materials and textures need no bake.
 
-The GPU and CPU pictures in the pop-ups are renders of the same parts. `CHROME=/path/to/chrome npm run art:parts` makes them again in a few seconds and prints where each part lands, for the pins in `src/compute.jsx`.
+The GPU and CPU diagrams in the pop-ups are drawn from the same parts, in the dashboard's silver and charcoal. `CHROME=/path/to/chrome npm run art:parts` makes them again in a few seconds and prints where each part lands, for the pins in `src/compute.jsx`.
 
 Resolution steps down by itself on slower machines. `/case/?hq` keeps it at full quality.
 
