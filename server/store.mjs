@@ -5,6 +5,9 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 export const hash = value => createHash('sha256').update(value).digest('hex');
+/** Sessions roll: any use within this window keeps the sign-in alive. */
+export const SESSION_IDLE_MS = 30 * 86400_000;
+const SESSION_RENEW_MS = 3600_000;
 export class Store {
   constructor(path) {
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
@@ -113,13 +116,16 @@ export class Store {
   }
   session(user) {
     const token = randomBytes(32).toString('base64url'), csrf = randomBytes(24).toString('base64url');
-    this.db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(hash(token), Date.now() + 12 * 3600_000, JSON.stringify(user), csrf);
+    this.db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(hash(token), Date.now() + SESSION_IDLE_MS, JSON.stringify(user), csrf);
     return { token, csrf, user };
   }
   getSession(token) {
     if (!token || token.length > 100) return null;
-    const r = this.db.prepare('SELECT * FROM sessions WHERE id=? AND expires>?').get(hash(token), Date.now());
-    return r ? { ...r, user: JSON.parse(r.user) } : null;
+    const now = Date.now(), r = this.db.prepare('SELECT * FROM sessions WHERE id=? AND expires>?').get(hash(token), now);
+    if (!r) return null;
+    // Push the expiry out again, writing at most once an hour per session.
+    if (r.expires - now < SESSION_IDLE_MS - SESSION_RENEW_MS) this.db.prepare('UPDATE sessions SET expires=? WHERE id=?').run(r.expires = now + SESSION_IDLE_MS, r.id);
+    return { ...r, user: JSON.parse(r.user) };
   }
   logout(token) { if (token) this.db.prepare('DELETE FROM sessions WHERE id=?').run(hash(token)); }
   login(id, data) { this.db.prepare('INSERT INTO logins VALUES(?,?,?)').run(hash(id), Date.now() + 600_000, JSON.stringify(data)); }

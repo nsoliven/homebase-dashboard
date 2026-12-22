@@ -5,9 +5,10 @@ import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve, extname, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { timingSafeEqual } from 'node:crypto';
-import { Store, hash } from './store.mjs';
+import { Store, hash, SESSION_IDLE_MS } from './store.mjs';
 import { Monitor } from './monitor.mjs';
 import { Auth, cookie, setCookie, sessionCookie, loginCookie } from './auth.mjs';
+const sessionSeconds = SESSION_IDLE_MS / 1000;
 import { sanitizeFeed } from './model.mjs';
 import { RefreshCoordinator, SOURCE_ID } from './refresh.mjs';
 import { METRIC_ID, RANGES } from './metrics.mjs';
@@ -64,7 +65,11 @@ export function createApp(config, store, monitor, auth = new Auth(config.oidc, s
         return json(res, 200, await refresh.next(name, collector.scopes, Number.isFinite(wait) ? wait : 20_000));
       }
       const session = store.getSession(cookie(req, sessionCookie));
-      if (url.pathname === '/api/session' && req.method === 'GET') return json(res, 200, { user: session?.user || null, csrf: session?.csrf || null, configured: Boolean(config.oidc?.issuer) });
+      if (url.pathname === '/api/session' && req.method === 'GET') {
+        // Opening the dashboard renews the cookie along with the server-side session.
+        if (session) res.setHeader('Set-Cookie', setCookie(sessionCookie, cookie(req, sessionCookie), sessionSeconds));
+        return json(res, 200, { user: session?.user || null, csrf: session?.csrf || null, configured: Boolean(config.oidc?.issuer) });
+      }
       if (url.pathname === '/auth/login' && req.method === 'GET') {
         const ip = req.socket.remoteAddress, window = Math.floor(Date.now() / 60000), key = `${ip}:${window}`;
         if (limiter.size > 1000) limiter.clear();
@@ -75,7 +80,7 @@ export function createApp(config, store, monitor, auth = new Auth(config.oidc, s
       }
       if (url.pathname === '/auth/callback' && req.method === 'GET') {
         const result = await auth.complete(cookie(req, loginCookie), `${origin}${req.url}`);
-        return redirect(res, result.returnTo, [setCookie(sessionCookie, result.token, 43200), setCookie(loginCookie, '', 0)]);
+        return redirect(res, result.returnTo, [setCookie(sessionCookie, result.token, sessionSeconds), setCookie(loginCookie, '', 0)]);
       }
       if (url.pathname.startsWith('/api/') && !session) return json(res, 401, { error: 'Sign in to Homebase.' });
       if (req.method === 'POST' && (req.headers.origin !== origin || req.headers['x-homebase-csrf'] !== session?.csrf)) return json(res, 403, { error: 'Request verification failed.' });
