@@ -174,7 +174,7 @@ const lMat=new THREE.ShaderMaterial({uniforms:{uRes:{value:new THREE.Vector2(800
     void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);vec4 p=projectionMatrix*mv;vec4 o=projectionMatrix*modelViewMatrix*vec4(aOther,1.0);
       vec2 d=(o.xy/o.w-p.xy/p.w)*uRes;float l=length(d);vec2 dir=l>1e-4?d/l:vec2(1.0,0.0);vec2 n=vec2(-dir.y,dir.x);
       float w=uW*(1.0-aT*0.82)*clamp(9.0/-mv.z,0.55,1.8);p.xy+=n*aSide*w*2.0/uRes*p.w;
-      vC=aCol*min(lvAir(position)*1.4,vec3(1.6));vA=aA*pow(1.0-aT,1.25)*smoothstep(-0.02,0.10,aT);vX=aAcross;gl_Position=p;}`,
+      vC=aCol*min(lvAir(position)*1.4,vec3(1.6));vA=aA*pow(1.0-aT,1.25)*smoothstep(-0.02,0.10,aT)*smoothstep(0.4,1.6,-mv.z);vX=aAcross;gl_Position=p;}`,
   fragmentShader:`varying vec3 vC;varying float vA;varying float vX;void main(){float e=1.0-abs(vX);float a=vA*e*e*(3.0-2.0*e);if(a<0.003)discard;gl_FragColor=vec4(vC*a,1.0);}`});
 const streaks=new THREE.Mesh(lGeo,lMat);streaks.frustumCulled=false;streaks.renderOrder=6;streaks.userData.fx=true;scene.add(streaks);
 const cool=new THREE.Color('#5fb0ff'),mid=new THREE.Color('#e3ecff'),warm=new THREE.Color('#ffa868'),neutral=new THREE.Color('#e8edf6'),tc=new THREE.Color();

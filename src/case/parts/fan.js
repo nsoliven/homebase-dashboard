@@ -40,7 +40,8 @@ const blurMat = color => new THREE.ShaderMaterial({
   fragmentShader: `uniform vec3 uColor;uniform float uPhase,uAmt;varying vec2 vP;void main(){float r=length(vP);if(r>1.0)discard;float u=clamp((r-0.40)/0.60,0.0,1.0);float a=atan(vP.y,vP.x);
     float bead=pow(0.5+0.5*cos(a*9.0),10.0);   // nine LEDs round the hub
     float halo=exp(-u*u*30.0)*(1.3+bead*3.2)+exp(-u*4.2)*(0.42+bead*0.35)+exp(-(1.0-u)*13.0)*0.15;float arcs=0.5+0.5*cos((a-uPhase-u*u*0.5)*9.0);
-    gl_FragColor=vec4(uColor*(halo+0.05*arcs)*uAmt*step(0.40,r)*(1.0-smoothstep(0.96,1.0,r)),1.0);}`,
+    vec3 c=uColor*(halo+0.05*arcs)*uAmt;c*=min(1.0,5.0/max(1e-3,max(c.r,max(c.g,c.b))));   // seen through a slot, anything hotter flashes
+    gl_FragColor=vec4(c*step(0.40,r)*(1.0-smoothstep(0.96,1.0,r)),1.0);}`,
 });
 
 const KINDS = {
