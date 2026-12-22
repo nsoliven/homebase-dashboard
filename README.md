@@ -32,8 +32,8 @@ server must never replace it.
 
 The overview opens on a model of prox's case: the Thermaltake The Tower 500 (Snow, 388 × 398 × 608 mm) with:
 - a Gigabyte RTX 3070 Gaming OC
-- a Lian Li Galahad II Trinity 360
-- an MSI MAG X870E Tomahawk
+- a Lian Li Galahad II Trinity 360, its tubes held by a DeepCool clip
+- an MSI MAG X870E Tomahawk WiFi, laid out from a straight-on photo of the board
 - Corsair Vengeance RGB DDR5
 - a Thermaltake GF3 850W
 
@@ -45,7 +45,15 @@ The **Cooling** page shows only the case. Open it full screen at `/case/`.
 - **Fans:** one list with each group's RPM and duty. Hover a row for details, or click it to show its curve. The rear fans switch between intake and exhaust, and the airflow balance shows intake against exhaust.
 - **Views:** 3/4, Front, Radiator, Back, GPU and Top; Case, X-ray or Bare; a heat glow; optional labels. Everything is always dark, and the controls sit above the model, not on it.
 
-Fan readings are **modeled** from 2026-10-15 values until fan telemetry is connected, and the panel says so. Nothing here changes the real fans. three.js r128 is bundled under `public/case/vendor`, so the page runs under `script-src 'self'`. Only `/case/` may be framed, and only by Homebase itself.
+### How the model is built
+
+The code is in `src/case/`: `layout.js` holds every position in decimetres, `parts/` has one file per part, `materials.js` the surfaces, `air.js` the airflow, `stage.js` the renderer, and `view.js` and `panel.js` the camera and the fan controls. The board and the graphics card are traced from product photos, so their coordinates are photo pixels.
+
+The RGB is one color, so its light is path-traced ahead of time without color and tinted live. `src/case/light.bin` stores how that light, and the room's, reaches every point in and around the case. **After changing a part's shape or position, run `npm run bake:case`** (10 to 30 minutes, or `RAYS=24` for a quick preview) and commit the new file. Colors, materials and textures need no bake.
+
+Resolution steps down by itself on slower machines. `/case/?hq` keeps it at full quality.
+
+Fan readings are **modeled** from 2026-10-15 values until fan telemetry is connected, and the panel says so. Nothing here changes the real fans. The page is bundled with the dashboard (three.js comes from npm), so it runs under `script-src 'self'`. Only `/case/` may be framed, and only by Homebase itself.
 
 | Studio lighting | RGB on |
 |---|---|
